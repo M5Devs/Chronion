@@ -53,6 +53,8 @@
 # item: testing-variations
 # item: federated-compute
 # item: metrics-tables
+# item: flatbuffers
+# item: protobuf
 
 set -euo pipefail
 
@@ -279,6 +281,26 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# //third_party/flatbuffers is pruned, but blink's IDL codegen needs the flatc
+# host tool built from it.
+if selected flatbuffers \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_deps_repo flatbuffers third_party/flatbuffers/src \
+    third_party/flatbuffers/src src/flatc_main.cpp \
+    "https://chromium.googlesource.com/external/github.com/google/flatbuffers/+archive/187240970746d00bbd26b0f5873ed54d2477f9f3.tar.gz"
+fi
+
+# //third_party/protobuf is vendored in the Chromium tree, not a DEPS dep; the
+# proto codegen builds protoc from it.
+if selected protobuf \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_repo protobuf \
+    "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/third_party/protobuf.tar.gz" \
+    third_party/protobuf src/google/protobuf/message.h
+fi
 
 # //tools/metrics/{ukm,actions,structured} are pruned to BUILD.gn, but the
 # ukm/action builders read their XML tables while generating.
