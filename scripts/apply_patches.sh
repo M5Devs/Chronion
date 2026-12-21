@@ -412,4 +412,14 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 python3 "$REPO_ROOT/scripts/prune_rust_sources.py" "${PRUNE_ARGS[@]}"
 
+# The stub overlay can install BUILD.gn files that list .mojom sources the
+# prune removed, so restore those after the overlay, for the blink closure only.
+if [ "$DRY_RUN" = 0 ] \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "${CHRONION_LAYER}" = blink ] \
+        || [ "${CHRONION_LAYER}" = all ]; }; then
+  log "restoring .mojom sources referenced by the stub overlay"
+  "$REPO_ROOT/scripts/restore_deps.sh" --dir "$SRC" --mojoms-only \
+    || warn "mojom restore pass failed"
+fi
+
 log "done"

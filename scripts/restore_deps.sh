@@ -18,6 +18,7 @@
 #   --only     restore just the named items (see --list)
 #   --force    re-download even when the sentinel file is present
 #   --verify   check sentinels only; no network access
+#   --mojoms-only  run only the missing-.mojom pass (used after the GN stubs)
 #
 # Downloads use gitiles `+archive` tarballs, which stream a single revision
 # without a .git directory, and are retried before failing.
@@ -55,6 +56,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${CHRONION_SRC:-$REPO_ROOT/src}"
 FORCE=0
 VERIFY_ONLY=0
+MOJOMS_ONLY=0
 ONLY=""
 
 CHROMIUM_TAG="refs/tags/143.0.7499.0"
@@ -67,6 +69,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1; shift ;;
     --verify) VERIFY_ONLY=1; shift ;;
     --list) sed -n 's/^# item: //p' "$0"; exit 0 ;;
+    --mojoms-only) MOJOMS_ONLY=1; ONLY="mojom-sources"; shift ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -508,6 +511,10 @@ if selected exo-protocol; then
       "$RAW_BASE/components/exo/wayland/protocol/$xml.xml?format=TEXT" \
       "components/exo/wayland/protocol/$xml.xml"
   done
+fi
+
+if [ "$MOJOMS_ONLY" = 1 ]; then
+  exit 0
 fi
 
 # ---------------------------------------------------------------------------
