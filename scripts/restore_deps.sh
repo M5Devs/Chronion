@@ -52,6 +52,7 @@
 # item: private-metrics
 # item: testing-variations
 # item: federated-compute
+# item: metrics-tables
 
 set -euo pipefail
 
@@ -279,6 +280,22 @@ maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
 
+# //tools/metrics/{ukm,actions,structured} are pruned to BUILD.gn, but the
+# ukm/action builders read their XML tables while generating.
+for metrics_dir in ukm actions structured; do
+  if selected metrics-tables \
+     && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+          || [ "$CHRONION_LAYER" = all ]; }; then
+    sentinel="$metrics_dir.xml"
+    if [ "$metrics_dir" = structured ]; then
+      sentinel="sync/structured.xml"
+    fi
+    restore_repo "metrics-$metrics_dir" \
+      "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/tools/metrics/$metrics_dir.tar.gz" \
+      "tools/metrics/$metrics_dir" "$sentinel"
+  fi
+done
+
 # //third_party/federated_compute is pruned; blink's proto codegen needs the
 # confidential-compute protos.
 if selected federated-compute \
@@ -464,19 +481,23 @@ bases = [raw, 'https://chromium.googlesource.com/chromium/src/+/refs/heads/main'
 
 
 def fetch(rel):
+    # b'' means "absent from every ref"; None means "retry, the connection
+    # failed".
+    absent = 0
     for base in bases:
         url = '%s/%s?format=TEXT' % (base, rel)
-        for attempt in range(4):
+        for attempt in range(3):
             try:
                 with urllib.request.urlopen(url, timeout=60) as response:
                     return base64.b64decode(response.read())
             except urllib.error.HTTPError as error:
                 if error.code == 404:
+                    absent += 1
                     break
                 time.sleep(1.5 * (attempt + 1))
             except OSError:
                 time.sleep(1.5 * (attempt + 1))
-    return None
+    return b'' if absent == len(bases) else None
 
 
 def imports_of(rel, data):
@@ -519,6 +540,7 @@ for dirpath, dirnames, filenames in os.walk(src):
 restored = unavailable = 0
 done = set()
 missing = set()
+absent = set()
 
 
 def write(rel, data):
@@ -535,8 +557,11 @@ def chase(todo, failed):
         results = list(pool.map(fetch, todo))
     for rel, data in zip(todo, results):
         done.add(rel)
-        if not data:
+        if data is None:
             failed.add(rel)
+            continue
+        if not data:
+            absent.add(rel)
             continue
         write(rel, data)
         for imported in imports_of(rel, data):
@@ -561,7 +586,7 @@ retry = sorted(missing)
 missing = set()
 if retry:
     chase(retry, missing)
-unavailable = len(missing)
+unavailable = len(missing) + len(absent)
 
 print('    mojom: restored %d, unavailable %d' % (restored, unavailable))
 PY
