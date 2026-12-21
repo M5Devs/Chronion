@@ -275,7 +275,24 @@ if [ "$COLLECT" = 1 ]; then
     fi
   fi
 
+  log "artifact inventory"
+  while IFS= read -r lib; do
+    [ -n "$lib" ] || continue
+    members="$("$(find_ar)" t "$lib" 2>/dev/null | wc -l)"
+    if is_thin "$lib"; then
+      die "thin archive escaped: ${lib#"$DEST/lib"/}"
+    fi
+    if [ "$members" -eq 0 ]; then
+      warn "dropping empty archive ${lib#"$DEST/lib"/}"
+      rm -f "$lib"
+      FOUND=$((FOUND - 1))
+      continue
+    fi
+    info "$(du -h "$lib" | cut -f1)  ${lib#"$DEST/lib"/}  ($members members)"
+  done < <(find "$DEST/lib" -type f -name '*.a' 2>/dev/null | sort)
+
   TOTAL_BYTES="$(du -sb "$DEST/lib" | cut -f1)"
+  info "total $(du -sh "$DEST/lib" | cut -f1) ($TOTAL_BYTES bytes)"
 
   {
     echo "layer=$LAYER"
@@ -294,18 +311,6 @@ if [ "$COLLECT" = 1 ]; then
   if [ "$FOUND" = 0 ]; then
     info "no artifacts matched (the layer failed before producing output)"
   fi
-
-  log "artifact inventory"
-  while IFS= read -r lib; do
-    [ -n "$lib" ] || continue
-    members="$("$(find_ar)" t "$lib" 2>/dev/null | wc -l)"
-    info "$(du -h "$lib" | cut -f1)  ${lib#"$DEST/lib"/}  ($members members)"
-    if is_thin "$lib"; then
-      die "thin archive escaped: ${lib#"$DEST/lib"/}"
-    fi
-    [ "$members" -gt 0 ] || die "empty archive: ${lib#"$DEST/lib"/}"
-  done < <(find "$DEST/lib" -type f -name '*.a' 2>/dev/null | sort)
-  info "total $(du -sh "$DEST/lib" | cut -f1) ($TOTAL_BYTES bytes)"
 
   # A few KB means only archive indexes were shipped, never the objects.
   if [ "$NINJA_STATUS" = 0 ]; then
