@@ -18,13 +18,18 @@ gn v2614 and the tree's pinned Rust toolchain.
 | Layer | Target | Artifacts | Status |
 | --- | --- | --- | --- |
 | `base` | `//base` | `libbase.a` | builds green |
-| `skia` | `//skia` | `libskia.a`, `libskcms.a` | builds green |
+| `skia` | `//skia` | `libskia.a` | builds green |
 | `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | metagen + Torque green, compiles cleanly |
 | `blink` | `//third_party/blink/renderer/webgtk:webgtk_engine` | Blink/cc archives | blocked on the pruned `//components/commerce` dependency |
 
-`gn gen out/core` itself is green on a fully repaired tree: 16,727 targets from
-2,549 build files in about three seconds. The layer statuses above are about
+`gn gen out/core` itself is green on a fully repaired tree: 16,780 targets from
+2,554 build files in a few seconds. The layer statuses above are about
 *compiling*, not generating.
+
+`base` and `skia` were rebuilt end to end on this tree (4 jobs): `ninja` exit 0
+after 2,427 and 1,453 steps, 715 s and 580 s, artifacts collected into
+`dist/base` and `dist/skia`. In this configuration skcms is compiled into
+`libskia.a`, so the `skia` layer yields one archive.
 
 `blink` is marked experimental in CI: the job runs, uploads whatever compiled,
 and is allowed to fail while the remaining pruned-dependency blockers are
