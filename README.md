@@ -20,7 +20,7 @@ gn v2614 and the tree's pinned Rust toolchain.
 | `base` | `//base` | `libbase.a` | builds green |
 | `skia` | `//skia` | `libskia.a` | builds green |
 | `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | metagen + Torque green, compiles cleanly |
-| `blink` | `//third_party/blink/renderer/webgtk:webgtk_engine` | Blink/cc archives | blocked on the pruned `//components/commerce` dependency |
+| `blink` | `//third_party/blink/renderer/webgtk:webgtk_engine` | Blink/cc archives | blocked on pruned `//third_party/wayland-protocols/kde` protocol XMLs (commerce mojoms and exo protocols restored) |
 
 `gn gen out/core` itself is green on a fully repaired tree: 16,780 targets from
 2,554 build files in a few seconds. The layer statuses above are about
@@ -55,6 +55,14 @@ scripts/build_layer.sh base --gen     # or: skia | v8 | blink
 Each script is idempotent and takes `--dir <chromium-src>`; the tree location
 defaults to `$CHRONION_SRC`, then `./src`. Artifacts land in
 `dist/<layer>/lib` with a `manifest.txt` next to them.
+
+Chromium builds with GNU **thin** archives on Linux (`!<thin>`): they store
+only member paths, so copying them alone ships a few KB of index. The script
+repacks every thin archive into a standalone archive (MRI `ADDLIB`, with a
+staged-copy fallback for duplicate basenames), packs `obj/v8` objects into
+`libv8_objects.a` because V8's core targets are `source_set`s, prints member
+counts, and fails the layer if a `base`/`skia`/`v8` artifact set is under
+1 MB.
 
 Build a layer without re-running `gn gen`:
 

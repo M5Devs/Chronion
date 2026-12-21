@@ -16,9 +16,12 @@
 # Each layer is an independent build: base, skia and v8 do not need each other,
 # so CI runs them as separate jobs and uploads each artifact set as soon as it
 # is produced. `blink` is the renderer-only core root target and is currently
-# blocked on a pruned //components/commerce dependency (see README).
+# blocked on pruned //third_party/wayland-protocols/kde inputs (see README).
 #
-# Artifacts land in dist/<layer>/lib plus dist/<layer>/manifest.txt.
+# Artifacts land in dist/<layer>/lib plus dist/<layer>/manifest.txt. Chromium
+# emits GNU thin archives (`!<thin>`), which only hold member paths; they are
+# repacked into standalone archives here, and the run fails if a layer ships
+# less than 1 MB of real objects.
 
 set -euo pipefail
 
@@ -55,7 +58,100 @@ fi
 
 log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
+warn() { printf '    warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# Thin archives (GNU `!<thin>`) only store member paths; shipping one without
+# the objects it points at is useless. Repack every thin archive into a real
+# archive before it leaves the build tree.
+AR=""
+find_ar() {
+  [ -n "$AR" ] && { printf '%s\n' "$AR"; return 0; }
+  local candidate
+  for candidate in \
+      "$SRC/third_party/llvm-build/Release+Asserts/bin/llvm-ar" \
+      "$(command -v llvm-ar 2>/dev/null || true)" \
+      "$(command -v ar 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      AR="$candidate"
+      printf '%s\n' "$AR"
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_thin() {
+  [ "$(LC_ALL=C head -c 7 "$1" 2>/dev/null)" = '!<thin>' ]
+}
+
+# fatten_archive <thin-archive> <destination>
+# Prefer MRI (CREATE/ADDLIB/SAVE/END), which lets the archiver resolve the thin
+# member paths itself; fall back to staging every member under a unique name so
+# duplicate basenames from different object directories cannot collide.
+fatten_archive() {
+  local thin="$1" dest="$2" ar stage member resolved index=0
+  ar="$(find_ar)" || return 1
+  mkdir -p "$(dirname "$dest")"
+  rm -f "$dest"
+
+  if printf 'CREATE %s\nADDLIB %s\nSAVE\nEND\n' "$dest" "$thin" \
+       | "$ar" -M >/dev/null 2>&1 && [ -s "$dest" ] && ! is_thin "$dest"; then
+    return 0
+  fi
+
+  stage="$(mktemp -d)"
+  if ! "$ar" t "$thin" > "$stage/members.txt" 2>/dev/null; then
+    rm -rf "$stage"
+    return 1
+  fi
+  while IFS= read -r member; do
+    [ -n "$member" ] || continue
+    case "$member" in
+      /*) resolved="$member" ;;
+      *)  resolved="$(dirname "$thin")/$member" ;;
+    esac
+    if [ ! -f "$resolved" ]; then
+      printf '    missing thin member: %s\n' "$resolved" >&2
+      rm -rf "$stage"
+      return 1
+    fi
+    index=$((index + 1))
+    cp "$resolved" "$stage/$(printf '%06d' "$index")_$(basename "$resolved")"
+  done < "$stage/members.txt"
+  if [ "$index" = 0 ]; then
+    rm -rf "$stage"
+    return 1
+  fi
+  "$ar" rcs "$dest" "$stage"/* >/dev/null 2>&1
+  local status=$?
+  rm -rf "$stage"
+  [ "$status" = 0 ] && [ -s "$dest" ] && ! is_thin "$dest"
+}
+
+# pack_objects <destination.a> <root-dir>
+# source_set targets produce objects but no archive; pack them into one.
+pack_objects() {
+  local dest="$1" root="$2" ar stage index=0 object
+  ar="$(find_ar)" || return 1
+  [ -d "$root" ] || return 1
+  stage="$(mktemp -d)"
+  while IFS= read -r object; do
+    [ -n "$object" ] || continue
+    index=$((index + 1))
+    cp "$object" "$stage/$(printf '%07d' "$index")_$(basename "$object")"
+  done < <(find "$root" -type f -name '*.o' 2>/dev/null | sort)
+  if [ "$index" = 0 ]; then
+    rm -rf "$stage"
+    return 1
+  fi
+  mkdir -p "$(dirname "$dest")"
+  rm -f "$dest"
+  "$ar" rcs "$dest" "$stage"/* >/dev/null 2>&1
+  local status=$?
+  rm -rf "$stage"
+  [ "$status" = 0 ] && [ -s "$dest" ]
+}
 
 [ -n "$LAYER" ] || die "pick a layer: base | skia | v8 | blink"
 OUT="${OUT:-$SRC/out/core}"
@@ -150,11 +246,36 @@ if [ "$COLLECT" = 1 ]; then
       [ -n "$artifact" ] || continue
       rel="${artifact#"$OUT"/}"
       mkdir -p "$DEST/lib/$(dirname "$rel")"
-      cp "$artifact" "$DEST/lib/$rel"
+      if is_thin "$artifact"; then
+        info "fattening thin archive $rel"
+        fatten_archive "$artifact" "$DEST/lib/$rel" \
+          || die "could not repack thin archive $rel"
+      else
+        cp "$artifact" "$DEST/lib/$rel"
+      fi
       FOUND=$((FOUND + 1))
-      info "$(du -h "$artifact" | cut -f1)  $rel"
     done < <(find "$OUT" -path "$OUT/$pattern" -type f 2>/dev/null | sort)
   done
+
+  # V8's core targets are source_sets: there is no libv8.a, only objects.
+  if [ "$LAYER" = v8 ]; then
+    for blob in snapshot_blob.bin v8_context_snapshot.bin; do
+      if [ -f "$OUT/$blob" ]; then
+        cp "$OUT/$blob" "$DEST/lib/$blob"
+        FOUND=$((FOUND + 1))
+      fi
+    done
+    if [ ! -f "$DEST/lib/obj/v8/libv8.a" ]; then
+      log "packing obj/v8 objects (V8 targets are source_sets)"
+      if pack_objects "$DEST/lib/libv8_objects.a" "$OUT/obj/v8"; then
+        FOUND=$((FOUND + 1))
+      else
+        warn "no obj/v8 objects to pack"
+      fi
+    fi
+  fi
+
+  TOTAL_BYTES="$(du -sb "$DEST/lib" | cut -f1)"
 
   {
     echo "layer=$LAYER"
@@ -165,14 +286,35 @@ if [ "$COLLECT" = 1 ]; then
     echo "jobs=$JOBS"
     echo "gn_args_sha256=$(sha256sum "$ARGS_FILE" | cut -d' ' -f1)"
     echo "artifact_count=$FOUND"
+    echo "total_bytes=$TOTAL_BYTES"
     echo "artifacts:"
     ( cd "$DEST/lib" && find . -type f -printf '%s %p\n' 2>/dev/null | sort -k2 )
   } > "$DEST/manifest.txt"
 
   if [ "$FOUND" = 0 ]; then
     info "no artifacts matched (the layer failed before producing output)"
-  else
-    info "$FOUND artifact(s), $(du -sh "$DEST/lib" | cut -f1)"
+  fi
+
+  log "artifact inventory"
+  while IFS= read -r lib; do
+    [ -n "$lib" ] || continue
+    members="$("$(find_ar)" t "$lib" 2>/dev/null | wc -l)"
+    info "$(du -h "$lib" | cut -f1)  ${lib#"$DEST/lib"/}  ($members members)"
+    if is_thin "$lib"; then
+      die "thin archive escaped: ${lib#"$DEST/lib"/}"
+    fi
+    [ "$members" -gt 0 ] || die "empty archive: ${lib#"$DEST/lib"/}"
+  done < <(find "$DEST/lib" -type f -name '*.a' 2>/dev/null | sort)
+  info "total $(du -sh "$DEST/lib" | cut -f1) ($TOTAL_BYTES bytes)"
+
+  # A few KB means only archive indexes were shipped, never the objects.
+  if [ "$NINJA_STATUS" = 0 ]; then
+    case "$LAYER" in
+      base|skia|v8)
+        [ "$TOTAL_BYTES" -ge 1048576 ] \
+          || die "layer $LAYER produced only $TOTAL_BYTES bytes (< 1 MB); artifacts are not usable"
+        ;;
+    esac
   fi
 fi
 
