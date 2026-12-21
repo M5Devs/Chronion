@@ -132,7 +132,10 @@ def collect_labels(root, verbose):
                     if not label:
                         continue
                 build_gn = os.path.join(root, target, 'BUILD.gn')
-                if os.path.isfile(os.path.join(root, target)):
+                # lexists also catches dangling symlinks (e.g. a pruned host
+                # tool such as third_party/cpython3/host/bin/python3), which
+                # must never be replaced by a stub directory.
+                if os.path.lexists(os.path.join(root, target)):
                     continue
                 if os.path.exists(build_gn):
                     # Only stubs are extended; real build files are never edited.
@@ -174,10 +177,17 @@ def write_stubs(wanted, dry_run, verbose):
                   % ('extend' if exists else 'stub',
                      os.path.relpath(build_gn), ', '.join(sorted(labels))))
         if not dry_run:
-            os.makedirs(os.path.dirname(build_gn), exist_ok=True)
-            mode = 'a' if exists else 'w'
-            with open(build_gn, mode, encoding='utf-8') as handle:
-                handle.write(''.join(body))
+            try:
+                os.makedirs(os.path.dirname(build_gn), exist_ok=True)
+                mode = 'a' if exists else 'w'
+                with open(build_gn, mode, encoding='utf-8') as handle:
+                    handle.write(''.join(body))
+            except OSError as error:
+                # A path that is really a file or a broken symlink is not a
+                # target directory; leave it alone instead of aborting.
+                print('    autostub: skip %s (%s)'
+                      % (os.path.relpath(build_gn, root), error))
+                continue
         if exists:
             extended += 1
         else:
