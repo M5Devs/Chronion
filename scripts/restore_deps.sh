@@ -445,30 +445,33 @@ pending = set()
 
 for dirpath, dirnames, filenames in os.walk(src):
     dirnames[:] = [d for d in dirnames if d not in skip_dirs]
-    if 'BUILD.gn' not in filenames:
-        continue
-    try:
-        text = open(os.path.join(dirpath, 'BUILD.gn'),
-                    encoding='utf-8', errors='ignore').read()
-    except OSError:
-        continue
-    if '.mojom' not in text:
-        continue
-    for match in re.finditer(r'"([^"$*]+\.mojom)"', text):
-        entry = match.group(1)
-        if entry.startswith('//'):
-            rel = entry[2:]
-        else:
-            rel = os.path.relpath(
-                os.path.normpath(os.path.join(dirpath, entry)), src)
-        if rel.startswith('..'):
+    manifests = [name for name in filenames
+                 if name == 'BUILD.gn' or name.endswith('.gni')]
+    for name in manifests:
+        try:
+            text = open(os.path.join(dirpath, name),
+                        encoding='utf-8', errors='ignore').read()
+        except OSError:
             continue
-        if not os.path.exists(os.path.join(src, rel)):
-            pending.add(rel)
+        if '.mojom' not in text:
+            continue
+        for match in re.finditer(r'"([^"$*]+\.mojom)"', text):
+            entry = match.group(1)
+            if entry.startswith('//'):
+                rel = entry[2:]
+            else:
+                rel = os.path.relpath(
+                    os.path.normpath(os.path.join(dirpath, entry)), src)
+            if rel.startswith('..'):
+                continue
+            if not os.path.exists(os.path.join(src, rel)):
+                pending.add(rel)
 
 restored = unavailable = 0
 done = set()
-for _ in range(4):
+for _ in range(12):
+    if len(done) >= 4000:
+        break
     todo = sorted(pending - done)
     pending = set()
     if not todo:
