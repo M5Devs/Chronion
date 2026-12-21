@@ -344,10 +344,13 @@ fi
 # their BUILD.gn files. Any target in a layer's closure then fails at gen time
 # with "missing and no known rule to make it". Restore every .mojom that a
 # BUILD.gn still lists and that is absent from the tree.
-if [ "$VERIFY_ONLY" = 0 ] && selected mojom-sources; then
+if [ "$VERIFY_ONLY" = 0 ] && selected mojom-sources \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
   log "restoring pruned .mojom sources"
   python3 - "$SRC" "$RAW_BASE" <<'PY'
 import base64
+import concurrent.futures
 import os
 import re
 import sys
@@ -366,15 +369,25 @@ def fetch(rel):
         url = '%s/%s?format=TEXT' % (base, rel)
         for attempt in range(2):
             try:
-                with urllib.request.urlopen(url, timeout=60) as response:
+                with urllib.request.urlopen(url, timeout=45) as response:
                     return base64.b64decode(response.read())
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     break
-                time.sleep(2 * (attempt + 1))
+                time.sleep(1 + attempt)
             except OSError:
-                time.sleep(2 * (attempt + 1))
+                time.sleep(1 + attempt)
     return None
+
+
+def imports_of(rel, data):
+    for match in re.finditer(r'import\s+"([^"]+)"',
+                             data.decode('utf-8', 'ignore')):
+        target = match.group(1)
+        if target.startswith('//'):
+            yield target[2:]
+        else:
+            yield os.path.normpath(os.path.join(os.path.dirname(rel), target))
 
 
 skip_dirs = {'out', '.git', '.chronion-tools', 'node_modules'}
@@ -404,34 +417,29 @@ for dirpath, dirnames, filenames in os.walk(src):
             pending.add(rel)
 
 restored = unavailable = 0
-seen = set()
-while pending and len(seen) < 5000:
-    rel = pending.pop()
-    if rel in seen:
-        continue
-    seen.add(rel)
-    data = fetch(rel)
-    if not data:
-        print('    unavailable %s' % rel)
-        unavailable += 1
-        continue
-    dest = os.path.join(src, rel)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, 'wb') as handle:
-        handle.write(data)
-    restored += 1
-    for match in re.finditer(r'import\s+"([^"]+)"',
-                             data.decode('utf-8', 'ignore')):
-        target = match.group(1)
-        if target.startswith('//'):
-            imported = target[2:]
-        else:
-            imported = os.path.normpath(
-                os.path.join(os.path.dirname(rel), target))
-        if imported.startswith('..'):
+done = set()
+for _ in range(4):
+    todo = sorted(pending - done)
+    pending = set()
+    if not todo:
+        break
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(fetch, todo))
+    for rel, data in zip(todo, results):
+        done.add(rel)
+        if not data:
+            unavailable += 1
             continue
-        if not os.path.exists(os.path.join(src, imported)):
-            pending.add(imported)
+        dest = os.path.join(src, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, 'wb') as handle:
+            handle.write(data)
+        restored += 1
+        for imported in imports_of(rel, data):
+            if imported.startswith('..') or imported in done:
+                continue
+            if not os.path.exists(os.path.join(src, imported)):
+                pending.add(imported)
 
 print('    mojom: restored %d, unavailable %d' % (restored, unavailable))
 PY
