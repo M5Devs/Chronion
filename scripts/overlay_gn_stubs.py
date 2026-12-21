@@ -36,12 +36,12 @@ import sys
 # Bookkeeping files in the snapshot that are not part of the tree.
 NOT_TREE_FILES = ('MANIFEST', 'DATA_FILES')
 
-# "//path/to/dir" or "//path/to/dir:target"
-LABEL = re.compile(r'"//([A-Za-z0-9_./+-]+?)(?::([A-Za-z0-9_./+-]+))?"')
+# "//path/to/dir" or "//path/to/dir:target". Target names never contain '/'.
+LABEL = re.compile(r'"//([A-Za-z0-9_./+-]+?)(?::([A-Za-z0-9_.+-]+))?"')
 
 # Relative labels: "dir/subdir:target" and "dir/subdir", resolved against the
 # directory of the file that names them.
-REL_LABEL = re.compile(r'"([A-Za-z0-9_./+-]+):([A-Za-z0-9_./+-]+)"')
+REL_LABEL = re.compile(r'"([A-Za-z0-9_./+-]+):([A-Za-z0-9_.+-]+)"')
 REL_DIR = re.compile(r'"([A-Za-z0-9_.+-]+/[A-Za-z0-9_./+-]+)"')
 
 # action_with_pydeps reads `<script>deps` at gen time
@@ -50,10 +50,11 @@ REL_DIR = re.compile(r'"([A-Za-z0-9_.+-]+/[A-Za-z0-9_./+-]+)"')
 SCRIPT = re.compile(r'\bscript\s*=\s*"([^"$*]+\.py)"')
 PYDEPS = re.compile(r'"((?:\/\/)?[^"$*]*\.pydeps)"')
 
-# A GN label never names a file, so any path whose last component has an
-# extension is a source/import path, not a target directory.
+# A GN label never names a file or a hostname, so any path with a dot in one of
+# its components is a source path, an import or a URL (cargo_pkg_repository
+# holds "https://github.com/owner/repo", whose last component has no dot).
 def is_file_path(target):
-    return '.' in os.path.basename(target)
+    return any('.' in part for part in target.split('/'))
 
 STUB_HEADER = (
     '# Chronion stub for a pruned subtree.\n'
