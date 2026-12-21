@@ -47,6 +47,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# A stale LD_LIBRARY_PATH on the host shadows the libraries the prebuilt
+# libclang needs, and V8's metagen segfaults inside dlopen as a result.
+if [ "${CHRONION_KEEP_LD_LIBRARY_PATH:-0}" = 0 ]; then
+  unset LD_LIBRARY_PATH LD_LIBRARY_PATH_ORIG
+fi
+
 log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }

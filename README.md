@@ -225,6 +225,7 @@ the signal to review the patch rather than to bypass it.
 | `gn gen` fails with `Build argument has no effect` | an argument not declared by this tree was added to `args.gn` |
 | Build dies with `No space left on device` | the CI job's disk-cleanup step did not run; `src` + toolchain + `out/core` needs ~20 GB |
 | v8 job times out | raise `timeout-minutes` for that matrix entry; metagen is the slow part |
+| `FAILED: gen/v8/metagen/...` with `Segmentation fault` | a host `LD_LIBRARY_PATH` shadows the libraries the prebuilt `libclang.so` needs; `build_layer.sh` unsets it, set `CHRONION_KEEP_LD_LIBRARY_PATH=1` to opt out |
 
 ## License
 
