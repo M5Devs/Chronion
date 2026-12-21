@@ -50,6 +50,7 @@
 # item: mojom-sources
 # item: exo-protocol
 # item: private-metrics
+# item: testing-variations
 
 set -euo pipefail
 
@@ -265,6 +266,16 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# //testing/variations is pruned to nothing, but the field-trial config is a
+# generated-input dependency of components/variations.
+if selected testing-variations \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_repo testing-variations \
+    "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/testing/variations.tar.gz" \
+    testing/variations fieldtrial_testing_config.json
+fi
 
 # //tools/metrics/private_metrics is pruned to BUILD.gn, but the codegen reads
 # dwa.xml / dkm.xml and the model helpers while generating.
