@@ -28,6 +28,7 @@
 # item: libdrm
 # item: wayland
 # item: wayland-protocols
+# item: wayland-protocols-kde
 # item: highway
 # item: wuffs
 # item: libwebp
@@ -129,6 +130,41 @@ download() {
   die "could not download $url"
 }
 
+# deps_archive_url <deps-relative-path>
+# Print the gitiles +archive URL for the revision the tree's own DEPS pins.
+# Prints nothing when the entry cannot be parsed, so callers can fall back to a
+# known-good revision.
+deps_archive_url() {
+  python3 - "$SRC/DEPS" "$1" <<'PY'
+import re
+import sys
+
+deps_path, target = sys.argv[1], sys.argv[2]
+try:
+    text = open(deps_path, encoding='utf-8', errors='ignore').read()
+except OSError:
+    sys.exit(1)
+
+key = "'src/%s'" % target
+start = text.find(key)
+if start < 0:
+    sys.exit(1)
+end = text.find("\n  '", start + len(key))
+block = text[start:end if end > 0 else start + 800]
+
+revision = re.search(r"[0-9a-f]{40}", block)
+repo = re.search(r"Var\('(?:chromium_git|chromium_url)'\)\s*\+\s*'([^']+)'", block)
+if not revision or not repo:
+    sys.exit(1)
+
+path = repo.group(1)
+if path.endswith('.git'):
+    path = path[:-4]
+print('https://chromium.googlesource.com%s/+archive/%s.tar.gz'
+      % (path, revision.group(0)))
+PY
+}
+
 # restore_repo <item> <url> <dest> <sentinel> [extra tar args...]
 restore_repo() {
   local item="$1" url="$2" dest="$3" sentinel="$4"
@@ -224,6 +260,20 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# //third_party/wayland-protocols/BUILD.gn asks for kde/src/src/protocols/*.xml,
+# so the plasma-wayland-protocols checkout sits at kde/src, not at its DEPS key.
+# Only the blink closure needs it, so skip it for the other layers.
+if selected wayland-protocols-kde \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  kde_url="$(deps_archive_url third_party/wayland-protocols/kde || true)"
+  if [ -z "$kde_url" ]; then
+    kde_url="https://chromium.googlesource.com/external/github.com/KDE/plasma-wayland-protocols/+archive/0b07950714b3a36c9b9f71fc025fc7783e82926e.tar.gz"
+  fi
+  restore_repo wayland-protocols-kde "$kde_url" \
+    third_party/wayland-protocols/kde/src src/protocols/appmenu.xml
+fi
 
 maybe highway restore_repo highway \
   "https://chromium.googlesource.com/external/github.com/google/highway/+archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz" \
