@@ -34,6 +34,8 @@
 # item: freetype
 # item: fontconfig
 # item: fp16
+# item: dragonbox
+# item: fast-float
 # item: lss
 # item: llvm-libclang
 # item: code-coverage-maps
@@ -246,6 +248,14 @@ maybe fontconfig restore_repo fontconfig \
 maybe fp16 restore_repo fp16 \
   "https://chromium.googlesource.com/external/github.com/Maratyszcza/FP16/+archive/782eea126dc5c755827be751a099eb01826175cf.tar.gz" \
   third_party/fp16/src include/fp16/fp16.h
+
+maybe dragonbox restore_repo dragonbox \
+  "https://chromium.googlesource.com/external/github.com/jk-jeon/dragonbox/+archive/6c7c925b571d54486b9ffae8d9d18a822801cbda.tar.gz" \
+  third_party/dragonbox/src include/dragonbox/dragonbox.h
+
+maybe fast-float restore_repo fast-float \
+  "https://chromium.googlesource.com/external/github.com/fastfloat/fast_float/+archive/cb1d42aaa1e14b09e1452cfdef373d051b8c02a4.tar.gz" \
+  third_party/fast_float/src include/fast_float/fast_float.h
 
 maybe lss restore_repo lss \
   "https://chromium.googlesource.com/linux-syscall-support/+archive/29164a80da4d41134950d76d55199ea33fbb9613.tar.gz" \
