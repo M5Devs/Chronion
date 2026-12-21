@@ -1,0 +1,127 @@
+name: build-layers
+
+# One independent job per layer. `base`, `skia` and `v8` do not depend on each
+# other's output, so the matrix fans out into separate jobs that run in
+# parallel (fail-fast is off: one layer failing never cancels the others) and
+# each uploads its archives as soon as it finishes.
+#
+#   base  -> //base                        libbase.a
+#   skia  -> //skia                        libskia.a, libskcms.a
+#   v8    -> //v8 + v8_snapshot            libv8*.a
+#   blink -> //third_party/blink/renderer/webgtk:webgtk_engine
+#            (experimental: blocked on the pruned //components/commerce dep)
+#
+# Every job frees disk first, then fetches the archive (~430 MiB), restores the
+# pruned deps, applies the Chronion patches and runs `gn gen` before building.
+# Artifacts are uploaded with `if: always()`, so whatever a layer produced is
+# preserved even when a later step fails.
+
+on:
+  workflow_dispatch:
+    inputs:
+      layer:
+        description: 'Layer to build'
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - base
+          - skia
+          - v8
+          - blink
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-layers-${{ github.ref }}-${{ inputs.layer }}
+  cancel-in-progress: false
+
+env:
+  CHRONION_SRC: ${{ github.workspace }}/src
+  # The hosted runners have 4 cores; more parallelism only increases peak RAM.
+  NINJA_JOBS: 4
+
+jobs:
+  layer:
+    name: ${{ matrix.layer }}
+    if: ${{ inputs.layer == 'all' || inputs.layer == matrix.layer }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - layer: base
+            timeout: 300
+            experimental: false
+          - layer: skia
+            timeout: 300
+            experimental: false
+          - layer: v8
+            # metagen parses the object hierarchy with libclang before Torque
+            # runs; this is the longest layer.
+            timeout: 360
+            experimental: false
+          - layer: blink
+            timeout: 360
+            # Still blocked on a pruned //components/commerce dependency. The
+            # job stays so the remaining blockers remain visible in CI.
+            experimental: true
+
+    steps:
+      - name: Free disk space
+        run: |
+          echo "before:"; df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          echo "after:"; df -h /
+
+      - name: Checkout Chronion
+        uses: actions/checkout@v4
+
+      - name: Fetch pruned Chromium core
+        run: bash scripts/fetch_source.sh
+
+      - name: Host deps + pinned toolchain
+        run: bash scripts/setup_env.sh
+
+      - name: Restore pruned dependencies
+        run: bash scripts/restore_deps.sh
+
+      - name: Apply Chronion patches
+        run: bash scripts/apply_patches.sh
+
+      - name: Configure and generate
+        run: |
+          mkdir -p "$CHRONION_SRC/out/core"
+          cp args/core.gn "$CHRONION_SRC/out/core/args.gn"
+          "$CHRONION_SRC/buildtools/linux64/gn" gen "$CHRONION_SRC/out/core"
+
+      - name: Build ${{ matrix.layer }}
+        # Keep going on blink so the artifact upload still has a manifest of
+        # whatever compiled before the blocked target.
+        run: |
+          extra=""
+          if [ "${{ matrix.experimental }}" = "true" ]; then
+            extra="--keep-going"
+          fi
+          bash scripts/build_layer.sh "${{ matrix.layer }}" \
+            --jobs "$NINJA_JOBS" $extra
+
+      - name: Upload ${{ matrix.layer }} artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronion-${{ matrix.layer }}-${{ github.sha }}
+          path: dist/${{ matrix.layer }}
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Disk usage after build
+        if: always()
+        run: df -h /

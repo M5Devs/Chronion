@@ -1,0 +1,415 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LGPL-2.1-or-later
+#
+# Restore the dependencies the prune removed, at the revisions the tree pins.
+#
+# The archive keeps every BUILD.gn and DEPS but ships empty `src/` directories
+# for git dependencies, drops the CIPD/GCS tools, and removes a few plain
+# files. GN validates `sources` lists, so a missing file aborts `gn gen` even
+# when the target is never built.
+#
+# Every revision below is the one recorded in the archive's own DEPS, which is
+# *not* the DEPS at tag 143.0.7499.0: the archive's deps were rolled after the
+# tag. Using the tree's pins keeps BUILD.gn assumptions valid.
+#
+#   scripts/restore_deps.sh [--dir <chromium-src>] [--only a,b] [--force]
+#                           [--verify] [--list]
+#
+#   --only     restore just the named items (see --list)
+#   --force    re-download even when the sentinel file is present
+#   --verify   check sentinels only; no network access
+#
+# Downloads use gitiles `+archive` tarballs, which stream a single revision
+# without a .git directory, and are retried before failing.
+#
+# item: boringssl
+# item: protobuf-javascript
+# item: typ
+# item: libdrm
+# item: wayland
+# item: wayland-protocols
+# item: highway
+# item: wuffs
+# item: libwebp
+# item: freetype
+# item: fontconfig
+# item: fp16
+# item: lss
+# item: llvm-libclang
+# item: code-coverage-maps
+# item: base-test
+# item: histograms-memory
+# item: histograms-sql
+# item: histograms-ui
+# item: v8-torque-test
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="${CHRONION_SRC:-$REPO_ROOT/src}"
+FORCE=0
+VERIFY_ONLY=0
+ONLY=""
+
+CHROMIUM_TAG="refs/tags/143.0.7499.0"
+V8_REV="06922cab003d2f42eb58ed52762da52913536771"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir) SRC="$2"; shift 2 ;;
+    --only) ONLY="$2"; shift 2 ;;
+    --force) FORCE=1; shift ;;
+    --verify) VERIFY_ONLY=1; shift ;;
+    --list) sed -n 's/^# item: //p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+log()  { printf '\n==> %s\n' "$*"; }
+info() { printf '    %s\n' "$*"; }
+warn() { printf '    warning: %s\n' "$*" >&2; }
+die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+[ -f "$SRC/DEPS" ] || die "no Chromium tree at $SRC (run scripts/fetch_source.sh first)"
+
+MISSING=0
+RESTORED=0
+PRESENT=0
+
+selected() {
+  [ -z "$ONLY" ] && return 0
+  case ",$ONLY," in
+    *",$1,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Run a restore step only when its item is selected. Written as a function so
+# a skipped item does not leave a failing `&&` chain behind under errexit.
+maybe() {
+  local item="$1"
+  shift
+  if selected "$item"; then
+    "$@"
+  fi
+}
+
+download() {
+  local url="$1" out="$2" want="${3:-}" attempt got
+  local tmp="$out.part"
+  if [ -n "$want" ] && [ -f "$out" ] \
+     && [ "$(sha256sum "$out" | cut -d' ' -f1)" = "$want" ]; then
+    return 0
+  fi
+  for attempt in 1 2 3 4; do
+    if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 900 \
+         "$url" -o "$tmp"; then
+      if [ -n "$want" ]; then
+        got="$(sha256sum "$tmp" | cut -d' ' -f1)"
+        if [ "$got" != "$want" ]; then
+          warn "sha256 mismatch for $url (got $got), retrying"
+          rm -f "$tmp"
+          sleep $((attempt * 3))
+          continue
+        fi
+      fi
+      mv "$tmp" "$out"
+      return 0
+    fi
+    warn "download attempt $attempt failed: $url"
+    sleep $((attempt * 3))
+  done
+  rm -f "$tmp"
+  die "could not download $url"
+}
+
+# restore_repo <item> <url> <dest> <sentinel> [extra tar args...]
+restore_repo() {
+  local item="$1" url="$2" dest="$3" sentinel="$4"
+  shift 4
+  local dest_abs="$SRC/$dest" tmp
+
+  if [ -e "$dest_abs/$sentinel" ] && [ "$FORCE" = 0 ]; then
+    info "present  $item"
+    PRESENT=$((PRESENT + 1))
+    return 0
+  fi
+  if [ "$VERIFY_ONLY" = 1 ]; then
+    warn "missing  $item ($dest/$sentinel)"
+    MISSING=$((MISSING + 1))
+    return 0
+  fi
+
+  tmp="$(mktemp -d)"
+  download "$url" "$tmp/archive.tar.gz"
+  if ! gzip -t "$tmp/archive.tar.gz" 2>/dev/null; then
+    die "$item: response is not a gzip tarball (bad revision or URL?)"
+  fi
+  mkdir -p "$dest_abs"
+  tar -xzf "$tmp/archive.tar.gz" -C "$dest_abs" "$@"
+  rm -rf "$tmp"
+  if [ ! -e "$dest_abs/$sentinel" ]; then
+    die "$item: $dest/$sentinel is still missing after extraction"
+  fi
+  info "restored $item -> $dest"
+  RESTORED=$((RESTORED + 1))
+}
+
+# restore_raw <item> <url> <dest-relative-path>
+# gitiles returns base64 for ?format=TEXT.
+restore_raw() {
+  local item="$1" url="$2" dest="$3"
+  local dest_abs="$SRC/$dest" tmp
+
+  if [ -s "$dest_abs" ] && [ "$FORCE" = 0 ]; then
+    info "present  $item"
+    PRESENT=$((PRESENT + 1))
+    return 0
+  fi
+  if [ "$VERIFY_ONLY" = 1 ]; then
+    warn "missing  $item ($dest)"
+    MISSING=$((MISSING + 1))
+    return 0
+  fi
+
+  tmp="$(mktemp)"
+  download "$url" "$tmp.raw"
+  if ! base64 -d < "$tmp.raw" > "$tmp" 2>/dev/null; then
+    die "$item: could not decode base64 from $url"
+  fi
+  rm -f "$tmp.raw"
+  [ -s "$tmp" ] || die "$item: decoded file is empty"
+  if head -c 64 "$tmp" | grep -qi '<!doctype\|<html'; then
+    die "$item: server returned an HTML error page"
+  fi
+  mkdir -p "$(dirname "$dest_abs")"
+  mv "$tmp" "$dest_abs"
+  info "restored $item -> $dest"
+  RESTORED=$((RESTORED + 1))
+}
+
+# ---------------------------------------------------------------------------
+# Git dependencies (gitiles archive, no .git)
+# ---------------------------------------------------------------------------
+log "restoring git dependencies"
+
+maybe boringssl restore_repo boringssl \
+  "https://boringssl.googlesource.com/boringssl/+archive/5d165bc0408b977a80247598834cddd2c99b788f.tar.gz" \
+  third_party/boringssl/src include/openssl/ssl.h
+
+maybe protobuf-javascript restore_repo protobuf-javascript \
+  "https://chromium.googlesource.com/external/github.com/protocolbuffers/protobuf-javascript/+archive/e6d763860001ba1a76a63adcff5efb12b1c96024.tar.gz" \
+  third_party/protobuf-javascript/src generator/js_generator.cc
+
+# grit.pydeps lists catapult's typ package as ninja inputs. The archive keeps a
+# stub BUILD.gn, so the tarball's own BUILD.gn must not overwrite it.
+maybe typ restore_repo typ \
+  "https://chromium.googlesource.com/catapult/+archive/0dbdb5923bae6bd73dd606b17f3975ca2c4e3f00/third_party/typ.tar.gz" \
+  third_party/catapult/third_party/typ typ/__init__.py --exclude=BUILD.gn
+
+maybe libdrm restore_repo libdrm \
+  "https://chromium.googlesource.com/chromiumos/third_party/libdrm/+archive/e984d448b8b17aab853369e6c203e53719f46de1.tar.gz" \
+  third_party/libdrm/src xf86drm.h
+
+maybe wayland restore_repo wayland \
+  "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland/+archive/87cc8a8728a923fc57938faa81ba0e74f34ecdc7.tar.gz" \
+  third_party/wayland/src protocol/wayland.xml
+
+maybe wayland-protocols restore_repo wayland-protocols \
+  "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
+  third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+maybe highway restore_repo highway \
+  "https://chromium.googlesource.com/external/github.com/google/highway/+archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz" \
+  third_party/highway/src hwy/highway.h
+
+maybe wuffs restore_repo wuffs \
+  "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c/+archive/3bbda65fd6e7266f6cd80bc48f0c7ebce4e8f24b.tar.gz" \
+  third_party/wuffs/src release/c/wuffs-v0.3.c
+
+maybe libwebp restore_repo libwebp \
+  "https://chromium.googlesource.com/webm/libwebp/+archive/68dd1c3040d500f56fe7ffb754b1813fb64b5887.tar.gz" \
+  third_party/libwebp/src src/webp/decode.h
+
+maybe freetype restore_repo freetype \
+  "https://chromium.googlesource.com/chromium/src/third_party/freetype2/+archive/a5877f48fff8dd6cf8d53c505ce055499376aee2.tar.gz" \
+  third_party/freetype/src include/freetype/freetype.h
+
+# The mirror ships fontconfig/fontconfig.h.in (meson generates the header), so
+# `use_bundled_fontconfig` must stay off if this target ever enters a link. It
+# is restored because BUILD.gn reads src/src/fcint.h.
+maybe fontconfig restore_repo fontconfig \
+  "https://chromium.googlesource.com/external/fontconfig/+archive/d416ada7b20a1cdd5050b60a7a1bbdb3d9ddd2dc.tar.gz" \
+  third_party/fontconfig/src meson.build
+
+maybe fp16 restore_repo fp16 \
+  "https://chromium.googlesource.com/external/github.com/Maratyszcza/FP16/+archive/782eea126dc5c755827be751a099eb01826175cf.tar.gz" \
+  third_party/fp16/src include/fp16/fp16.h
+
+maybe lss restore_repo lss \
+  "https://chromium.googlesource.com/linux-syscall-support/+archive/29164a80da4d41134950d76d55199ea33fbb9613.tar.gz" \
+  third_party/lss linux_syscall_support.h
+
+# ---------------------------------------------------------------------------
+# GCS tarballs
+# ---------------------------------------------------------------------------
+log "restoring GCS packages"
+
+if selected llvm-libclang; then
+  LIBCLANG_URL="https://storage.googleapis.com/chromium-browser-clang/Linux_x64/rust-libclang-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-6-llvmorg-24-init-14453-ge063be79.tar.xz"
+  LIBCLANG_SHA="693fd176a27508efb6cbc06b7db9c64abfc19497664dbaf4a9f4d489b8b4239a"
+  if [ -e "$SRC/third_party/llvm-libclang/lib/libclang.so" ] && [ "$FORCE" = 0 ]; then
+    info "present  llvm-libclang"
+    PRESENT=$((PRESENT + 1))
+  elif [ "$VERIFY_ONLY" = 1 ]; then
+    warn "missing  llvm-libclang"
+    MISSING=$((MISSING + 1))
+  else
+    TMP_LIBCLANG="$(mktemp -d)"
+    download "$LIBCLANG_URL" "$TMP_LIBCLANG/libclang.tar.xz" "$LIBCLANG_SHA"
+    mkdir -p "$SRC/third_party/llvm-libclang"
+    python3 "$REPO_ROOT/scripts/extract_archive.py" \
+      "$TMP_LIBCLANG/libclang.tar.xz" "$SRC/third_party/llvm-libclang"
+    rm -rf "$TMP_LIBCLANG"
+    if [ ! -e "$SRC/third_party/llvm-libclang/lib/libclang.so" ]; then
+      die "llvm-libclang: lib/libclang.so missing after extraction"
+    fi
+    info "restored llvm-libclang"
+    RESTORED=$((RESTORED + 1))
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Plain files from chromium/src at the tag
+# ---------------------------------------------------------------------------
+log "restoring plain files from $CHROMIUM_TAG"
+
+RAW_BASE="https://chromium.googlesource.com/chromium/src/+/$CHROMIUM_TAG"
+
+# //ui/webui/resources/tools/build_webui.gni imports these at gen time; the
+# prune removes the whole tools/code_coverage subtree.
+maybe code-coverage-maps restore_raw code-coverage-create-maps \
+  "$RAW_BASE/tools/code_coverage/js_source_maps/create_js_source_maps/create_js_source_maps.gni?format=TEXT" \
+  tools/code_coverage/js_source_maps/create_js_source_maps/create_js_source_maps.gni
+maybe code-coverage-maps restore_raw code-coverage-merge-maps \
+  "$RAW_BASE/tools/code_coverage/js_source_maps/merge_js_source_maps/merge_js_source_maps.gni?format=TEXT" \
+  tools/code_coverage/js_source_maps/merge_js_source_maps/merge_js_source_maps.gni
+
+maybe base-test restore_raw base-test-scoped-logging \
+  "$RAW_BASE/base/test/scoped_logging_settings.h?format=TEXT" \
+  base/test/scoped_logging_settings.h
+maybe base-test restore_raw base-test-clang-profiling \
+  "$RAW_BASE/base/test/clang_profiling.h?format=TEXT" \
+  base/test/clang_profiling.h
+
+for metadata in memory sql ui; do
+  maybe "histograms-$metadata" restore_raw "histograms-$metadata" \
+    "$RAW_BASE/tools/metrics/histograms/metadata/$metadata/histograms.xml?format=TEXT" \
+    "tools/metrics/histograms/metadata/$metadata/histograms.xml"
+done
+
+maybe v8-torque-test restore_raw v8-torque-test \
+  "https://chromium.googlesource.com/v8/v8/+/$V8_REV/test/torque/test-torque.tq?format=TEXT" \
+  v8/test/torque/test-torque.tq
+
+# ---------------------------------------------------------------------------
+# Repairs to restored files
+# ---------------------------------------------------------------------------
+if [ "$VERIFY_ONLY" = 0 ]; then
+  log "repairing restored files"
+
+  # --- third_party/lss has no BUILD.gn upstream; it is header-only.
+  LSS_BUILD="$SRC/third_party/lss/BUILD.gn"
+  if [ -f "$LSS_BUILD" ]; then
+    info "present  third_party/lss/BUILD.gn"
+  else
+    cat > "$LSS_BUILD" <<'EOF'
+# Chronion minimal build file for third_party/lss.
+# Upstream Chromium's BUILD.gn is pruned with the rest of the dependency.
+# linux_syscall_support.h is header-only; //base includes it by path, and the
+# only GN-level consumer (crashpad) asks for //third_party/lss:lss.
+source_set("lss") {
+  sources = [ "linux_syscall_support.h" ]
+}
+EOF
+    info "created  third_party/lss/BUILD.gn"
+  fi
+
+  # --- Memory histograms: the tag's file predates the variant that the
+  # archive's //base sources reference. Splice the block from Chromium main.
+  MEMORY_XML="$SRC/tools/metrics/histograms/metadata/memory/histograms.xml"
+  if [ -f "$MEMORY_XML" ] \
+     && ! grep -q 'variants name="MemoryDumpProviderName"' "$MEMORY_XML"; then
+    info "injecting MemoryDumpProviderName variants from Chromium main"
+    TMP_MAIN="$(mktemp)"
+    download "https://chromium.googlesource.com/chromium/src/+/refs/heads/main/tools/metrics/histograms/metadata/memory/histograms.xml?format=TEXT" \
+      "$TMP_MAIN.b64"
+    base64 -d < "$TMP_MAIN.b64" > "$TMP_MAIN"
+    rm -f "$TMP_MAIN.b64"
+    python3 - "$MEMORY_XML" "$TMP_MAIN" <<'PY'
+import re
+import sys
+
+target_path, main_path = sys.argv[1], sys.argv[2]
+with open(target_path, encoding='utf-8') as handle:
+    target = handle.read()
+with open(main_path, encoding='utf-8') as handle:
+    main = handle.read()
+
+match = re.search(r'<variants name="MemoryDumpProviderName">.*?</variants>\n\n',
+                  main, re.S)
+if not match:
+    sys.exit('MemoryDumpProviderName block not found in Chromium main')
+block = match.group(0)
+if '<histograms>' not in target:
+    sys.exit('unexpected histograms.xml layout: no <histograms> element')
+target = target.replace('<histograms>\n', '<histograms>\n\n' + block, 1)
+with open(target_path, 'w', encoding='utf-8') as handle:
+    handle.write(target)
+PY
+    rm -f "$TMP_MAIN"
+    grep -q 'variants name="MemoryDumpProviderName"' "$MEMORY_XML" \
+      || die "failed to inject MemoryDumpProviderName variants"
+    info "patched  tools/metrics/histograms/metadata/memory/histograms.xml"
+  fi
+
+  # --- Files //build reads at gen time. The archive normally carries stubs;
+  # recreate them when a fresh archive drops them again.
+  LASTCHANGE="$SRC/build/util/LASTCHANGE.committime"
+  if [ -s "$LASTCHANGE" ]; then
+    info "present  build/util/LASTCHANGE.committime"
+  else
+    echo 1730000000 > "$LASTCHANGE"
+    info "created  build/util/LASTCHANGE.committime"
+  fi
+
+  BRANDING="$SRC/chrome/app/theme/chromium/BRANDING"
+  if [ -s "$BRANDING" ]; then
+    info "present  chrome/app/theme/chromium/BRANDING"
+  else
+    mkdir -p "$(dirname "$BRANDING")"
+    cat > "$BRANDING" <<'EOF'
+COMPANY_FULLNAME=The Chromium Authors
+COMPANY_SHORTNAME=The Chromium Authors
+PRODUCT_FULLNAME=Chromium
+PRODUCT_SHORTNAME=Chromium
+PRODUCT_INSTALLER_FULLNAME=Chromium Installer
+PRODUCT_INSTALLER_SHORTNAME=Chromium Installer
+COPYRIGHT=Copyright 2015 The Chromium Authors. All rights reserved.
+MAC_BUNDLE_ID=org.chromium.Chromium
+MAC_CREATOR_CODE=Cr24
+MAC_TEAM_ID=
+EOF
+    info "created  chrome/app/theme/chromium/BRANDING"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Summary
+# ---------------------------------------------------------------------------
+log "summary"
+info "present: $PRESENT   restored: $RESTORED   missing: $MISSING"
+if [ "$MISSING" != 0 ]; then
+  die "some dependencies are still missing (see warnings above)"
+fi

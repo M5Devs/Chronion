@@ -1,0 +1,15 @@
+# Chronion working directories (never tracked)
+src/
+src.partial/
+out/
+dist/
+.chronion-tools/
+.tools/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS noise
+.DS_Store
+*.swp
