@@ -277,6 +277,24 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 3b. Host Python for gn's exec_script
+# ---------------------------------------------------------------------------
+# The pruned archive leaves third_party/cpython3/host/bin/python3 as a dangling
+# symlink (the interpreter it pointed at was pruned). gn runs it directly from
+# build/toolchain/concurrent_links.gni, so point it at the host python3.
+if [ -f "$SRC/DEPS" ]; then
+  CPYTHON3="$SRC/third_party/cpython3/host/bin/python3"
+  if [ -x "$CPYTHON3" ]; then
+    info "present  third_party/cpython3/host/bin/python3"
+  else
+    mkdir -p "$(dirname "$CPYTHON3")"
+    rm -f "$CPYTHON3"
+    ln -s "$(command -v python3)" "$CPYTHON3"
+    info "linked   third_party/cpython3/host/bin/python3 -> $(command -v python3)"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 4. Node, node_modules, TypeScript, mold
 # ---------------------------------------------------------------------------
 if [ "$SKIP_NODE" = 0 ] && [ -f "$SRC/DEPS" ]; then
