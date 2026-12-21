@@ -49,6 +49,7 @@
 # item: commerce-mojom
 # item: mojom-sources
 # item: exo-protocol
+# item: private-metrics
 
 set -euo pipefail
 
@@ -59,6 +60,7 @@ VERIFY_ONLY=0
 MOJOMS_ONLY=0
 ONLY=""
 
+CHROMIUM_GITILES="https://chromium.googlesource.com/chromium/src"
 CHROMIUM_TAG="refs/tags/143.0.7499.0"
 V8_REV="06922cab003d2f42eb58ed52762da52913536771"
 
@@ -263,6 +265,16 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# //tools/metrics/private_metrics is pruned to BUILD.gn, but the codegen reads
+# dwa.xml / dkm.xml and the model helpers while generating.
+if selected private-metrics \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_repo private-metrics \
+    "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/tools/metrics/private_metrics.tar.gz" \
+    tools/metrics/private_metrics dwa.xml
+fi
 
 # //third_party/wayland-protocols/BUILD.gn asks for kde/src/src/protocols/*.xml,
 # so the plasma-wayland-protocols checkout sits at kde/src, not at its DEPS key.
