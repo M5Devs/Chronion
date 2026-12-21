@@ -55,6 +55,7 @@
 # item: metrics-tables
 # item: flatbuffers
 # item: protobuf
+# item: search-engines-data
 
 set -euo pipefail
 
@@ -281,6 +282,16 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# //third_party/search_engines_data/resources is a DEPS checkout; the prepopulated
+# engine codegen reads its definitions.
+if selected search-engines-data \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_deps_repo search-engines-data third_party/search_engines_data/resources \
+    third_party/search_engines_data/resources definitions/prepopulated_engines.json \
+    "https://chromium.googlesource.com/external/search_engines_data/+archive/94eb2a9a225078cb5f40e82fd890bce387c8121a.tar.gz"
+fi
 
 # //third_party/flatbuffers is pruned, but blink's IDL codegen needs the flatc
 # host tool built from it.
