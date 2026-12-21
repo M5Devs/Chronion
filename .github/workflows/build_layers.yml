@@ -1,15 +1,19 @@
 name: build-layers
 
 # One independent job per layer. `base`, `skia` and `v8` do not depend on each
-# other's output, so the matrix fans out into separate jobs that run in
-# parallel (fail-fast is off: one layer failing never cancels the others) and
-# each uploads its archives as soon as it finishes.
+# other's output, so each is its own job: they run in parallel when the `all`
+# input is selected, one failing never cancels the others, and every job
+# uploads its archives as soon as it finishes.
 #
 #   base  -> //base                        libbase.a
 #   skia  -> //skia                        libskia.a, libskcms.a
 #   v8    -> //v8 + v8_snapshot            libv8*.a
 #   blink -> //third_party/blink/renderer/webgtk:webgtk_engine
 #            (experimental: blocked on the pruned //components/commerce dep)
+#
+# `matrix` is not available in a job-level `if` (it is expanded after the
+# condition is evaluated), so the layers are four explicit jobs that share one
+# anchored step list.
 #
 # Every job frees disk first, then fetches the archive (~430 MiB), restores the
 # pruned deps, applies the Chronion patches and runs `gn gen` before building.
@@ -44,34 +48,14 @@ env:
   NINJA_JOBS: 4
 
 jobs:
-  layer:
-    name: ${{ matrix.layer }}
-    if: ${{ inputs.layer == 'all' || inputs.layer == matrix.layer }}
+  base:
+    name: base
+    if: ${{ inputs.layer == 'all' || inputs.layer == 'base' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.timeout }}
-    continue-on-error: ${{ matrix.experimental }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - layer: base
-            timeout: 300
-            experimental: false
-          - layer: skia
-            timeout: 300
-            experimental: false
-          - layer: v8
-            # metagen parses the object hierarchy with libclang before Torque
-            # runs; this is the longest layer.
-            timeout: 360
-            experimental: false
-          - layer: blink
-            timeout: 360
-            # Still blocked on a pruned //components/commerce dependency. The
-            # job stays so the remaining blockers remain visible in CI.
-            experimental: true
-
-    steps:
+    timeout-minutes: 300
+    env:
+      CHRONION_LAYER: base
+    steps: &layer_steps
       - name: Free disk space
         run: |
           echo "before:"; df -h /
@@ -102,26 +86,58 @@ jobs:
           cp args/core.gn "$CHRONION_SRC/out/core/args.gn"
           "$CHRONION_SRC/buildtools/linux64/gn" gen "$CHRONION_SRC/out/core"
 
-      - name: Build ${{ matrix.layer }}
+      - name: Build ${{ env.CHRONION_LAYER }}
         # Keep going on blink so the artifact upload still has a manifest of
         # whatever compiled before the blocked target.
         run: |
           extra=""
-          if [ "${{ matrix.experimental }}" = "true" ]; then
+          if [ "$CHRONION_LAYER" = "blink" ]; then
             extra="--keep-going"
           fi
-          bash scripts/build_layer.sh "${{ matrix.layer }}" \
+          bash scripts/build_layer.sh "$CHRONION_LAYER" \
             --jobs "$NINJA_JOBS" $extra
 
-      - name: Upload ${{ matrix.layer }} artifacts
+      - name: Upload ${{ env.CHRONION_LAYER }} artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: chronion-${{ matrix.layer }}-${{ github.sha }}
-          path: dist/${{ matrix.layer }}
+          name: chronion-${{ env.CHRONION_LAYER }}-${{ github.sha }}
+          path: dist/${{ env.CHRONION_LAYER }}
           if-no-files-found: warn
           retention-days: 14
 
       - name: Disk usage after build
         if: always()
         run: df -h /
+
+  skia:
+    name: skia
+    if: ${{ inputs.layer == 'all' || inputs.layer == 'skia' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CHRONION_LAYER: skia
+    steps: *layer_steps
+
+  v8:
+    name: v8
+    if: ${{ inputs.layer == 'all' || inputs.layer == 'v8' }}
+    runs-on: ubuntu-latest
+    # metagen parses the object hierarchy with libclang before Torque runs;
+    # this is the longest layer.
+    timeout-minutes: 360
+    env:
+      CHRONION_LAYER: v8
+    steps: *layer_steps
+
+  blink:
+    name: blink
+    if: ${{ inputs.layer == 'all' || inputs.layer == 'blink' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    # Still blocked on a pruned //components/commerce dependency. The job stays
+    # so the remaining blockers remain visible in CI.
+    continue-on-error: true
+    env:
+      CHRONION_LAYER: blink
+    steps: *layer_steps

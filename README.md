@@ -72,7 +72,7 @@ gh workflow run build-layers -f layer=v8
 gh run watch
 ```
 
-Each matrix entry is its own job on `ubuntu-latest`:
+Each layer is its own job on `ubuntu-latest` (selected by the `layer` input):
 
 1. free disk space (`/usr/share/dotnet`, `/usr/local/lib/android`, `/opt/ghc`,
    CodeQL cache, docker images) and print `df -h`,
@@ -81,7 +81,7 @@ Each matrix entry is its own job on `ubuntu-latest`:
 4. `scripts/build_layer.sh <layer>`,
 5. upload `dist/<layer>` as `chronion-<layer>-<sha>` with `if: always()`.
 
-`fail-fast: false` keeps the other layers running when one fails; `blink` is
+The jobs are independent, so one failing never cancels the others; `blink` is
 `continue-on-error`.
 
 ## Layout
