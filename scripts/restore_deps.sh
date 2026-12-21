@@ -51,6 +51,7 @@
 # item: exo-protocol
 # item: private-metrics
 # item: testing-variations
+# item: federated-compute
 
 set -euo pipefail
 
@@ -171,6 +172,17 @@ print('https://chromium.googlesource.com%s/+archive/%s.tar.gz'
 PY
 }
 
+# restore_deps_repo <item> <deps-path> <dest> <sentinel> <fallback-url>
+# Like restore_repo, but takes the archive URL from the tree's DEPS when it can.
+restore_deps_repo() {
+  local item="$1" deps_path="$2" dest="$3" sentinel="$4" fallback="$5" url
+  url="$(deps_archive_url "$deps_path" || true)"
+  if [ -z "$url" ]; then
+    url="$fallback"
+  fi
+  restore_repo "$item" "$url" "$dest" "$sentinel"
+}
+
 # restore_repo <item> <url> <dest> <sentinel> [extra tar args...]
 restore_repo() {
   local item="$1" url="$2" dest="$3" sentinel="$4"
@@ -266,6 +278,17 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# //third_party/federated_compute is pruned; blink's proto codegen needs the
+# confidential-compute protos.
+if selected federated-compute \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_deps_repo federated-compute third_party/federated_compute/src \
+    third_party/federated_compute/src \
+    fcp/protos/confidentialcompute/aggregation_client_payload.proto \
+    "https://chromium.googlesource.com/external/github.com/google-parfait/federated-compute/+archive/e51058dfe7888094ecc09cda38bfceffd4d4664b.tar.gz"
+fi
 
 # //testing/variations is pruned to nothing, but the field-trial config is a
 # generated-input dependency of components/variations.
