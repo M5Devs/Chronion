@@ -131,12 +131,16 @@ def collect_labels(root, verbose):
                     label = os.path.basename(target.rstrip('/'))
                     if not label:
                         continue
-                build_gn = os.path.join(root, target, 'BUILD.gn')
-                # lexists also catches dangling symlinks (e.g. a pruned host
-                # tool such as third_party/cpython3/host/bin/python3), which
-                # must never be replaced by a stub directory.
-                if os.path.lexists(os.path.join(root, target)):
+                target_path = os.path.join(root, target)
+                # Never replace an existing file, and never follow a symlink:
+                # a pruned host tool such as third_party/cpython3/host/bin/
+                # python3 is a dangling symlink. An existing directory is a
+                # valid stub target when its BUILD.gn was pruned.
+                if os.path.islink(target_path) or (
+                        os.path.lexists(target_path)
+                        and not os.path.isdir(target_path)):
                     continue
+                build_gn = os.path.join(target_path, 'BUILD.gn')
                 if os.path.exists(build_gn):
                     # Only stubs are extended; real build files are never edited.
                     if not is_stub(build_gn):
