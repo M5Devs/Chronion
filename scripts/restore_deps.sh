@@ -502,7 +502,7 @@ def chase(todo, failed):
     for rel, data in zip(todo, results):
         done.add(rel)
         if not data:
-            failed.append(rel)
+            failed.add(rel)
             continue
         write(rel, data)
         for imported in imports_of(rel, data):
@@ -523,8 +523,8 @@ for _ in range(12):
 
 # A single failed round is usually a throttled or dropped connection, so give
 # everything that failed one more chance before calling it unavailable.
-retry = sorted(set(missing))
-missing = []
+retry = sorted(missing)
+missing = set()
 if retry:
     chase(retry, missing)
 unavailable = len(missing)
