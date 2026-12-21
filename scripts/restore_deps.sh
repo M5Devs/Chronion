@@ -432,16 +432,16 @@ bases = [raw, 'https://chromium.googlesource.com/chromium/src/+/refs/heads/main'
 def fetch(rel):
     for base in bases:
         url = '%s/%s?format=TEXT' % (base, rel)
-        for attempt in range(2):
+        for attempt in range(4):
             try:
-                with urllib.request.urlopen(url, timeout=45) as response:
+                with urllib.request.urlopen(url, timeout=60) as response:
                     return base64.b64decode(response.read())
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     break
-                time.sleep(1 + attempt)
+                time.sleep(1.5 * (attempt + 1))
             except OSError:
-                time.sleep(1 + attempt)
+                time.sleep(1.5 * (attempt + 1))
     return None
 
 
@@ -484,6 +484,34 @@ for dirpath, dirnames, filenames in os.walk(src):
 
 restored = unavailable = 0
 done = set()
+missing = set()
+
+
+def write(rel, data):
+    global restored
+    dest = os.path.join(src, rel)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, 'wb') as handle:
+        handle.write(data)
+    restored += 1
+
+
+def chase(todo, failed):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(fetch, todo))
+    for rel, data in zip(todo, results):
+        done.add(rel)
+        if not data:
+            failed.append(rel)
+            continue
+        write(rel, data)
+        for imported in imports_of(rel, data):
+            if imported.startswith('..') or imported in done:
+                continue
+            if not os.path.exists(os.path.join(src, imported)):
+                pending.add(imported)
+
+
 for _ in range(12):
     if len(done) >= 4000:
         break
@@ -491,23 +519,15 @@ for _ in range(12):
     pending = set()
     if not todo:
         break
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
-        results = list(pool.map(fetch, todo))
-    for rel, data in zip(todo, results):
-        done.add(rel)
-        if not data:
-            unavailable += 1
-            continue
-        dest = os.path.join(src, rel)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, 'wb') as handle:
-            handle.write(data)
-        restored += 1
-        for imported in imports_of(rel, data):
-            if imported.startswith('..') or imported in done:
-                continue
-            if not os.path.exists(os.path.join(src, imported)):
-                pending.add(imported)
+    chase(todo, missing)
+
+# A single failed round is usually a throttled or dropped connection, so give
+# everything that failed one more chance before calling it unavailable.
+retry = sorted(set(missing))
+missing = []
+if retry:
+    chase(retry, missing)
+unavailable = len(missing)
 
 print('    mojom: restored %d, unavailable %d' % (restored, unavailable))
 PY
