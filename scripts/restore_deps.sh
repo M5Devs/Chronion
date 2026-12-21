@@ -46,6 +46,7 @@
 # item: v8-torque-test
 # item: commerce-mojom
 # item: mojom-sources
+# item: exo-protocol
 
 set -euo pipefail
 
@@ -434,6 +435,18 @@ while pending and len(seen) < 5000:
 
 print('    mojom: restored %d, unavailable %d' % (restored, unavailable))
 PY
+fi
+
+# //ui/ozone/platform/wayland pulls the exo protocol definitions into the
+# renderer core; the prune left only BUILD.gn in that directory.
+if selected exo-protocol; then
+  log "restoring //components/exo/wayland/protocol"
+  for xml in aura-output-management aura-shell overlay-prioritizer \
+             surface-augmenter; do
+    restore_raw "exo-protocol:$xml" \
+      "$RAW_BASE/components/exo/wayland/protocol/$xml.xml?format=TEXT" \
+      "components/exo/wayland/protocol/$xml.xml"
+  done
 fi
 
 # ---------------------------------------------------------------------------
