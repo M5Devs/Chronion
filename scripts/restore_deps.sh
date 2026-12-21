@@ -44,6 +44,7 @@
 # item: histograms-sql
 # item: histograms-ui
 # item: v8-torque-test
+# item: commerce-mojom
 
 set -euo pipefail
 
@@ -322,6 +323,19 @@ done
 maybe v8-torque-test restore_raw v8-torque-test \
   "https://chromium.googlesource.com/v8/v8/+/$V8_REV/test/torque/test-torque.tq?format=TEXT" \
   v8/test/torque/test-torque.tq
+
+# //third_party/blink/renderer/webgtk:webgtk_engine still lists a commerce
+# mojom module in its closure, but the prune removed the .mojom sources and
+# kept only BUILD.gn. Restore the interface files so the module generates.
+if selected commerce-mojom; then
+  log "restoring //components/commerce/core/mojom sources"
+  for mojom in commerce_web_extractor price_insights price_tracking \
+               product_specifications shared shopping_service; do
+    restore_raw "commerce-mojom:$mojom" \
+      "$RAW_BASE/components/commerce/core/mojom/$mojom.mojom?format=TEXT" \
+      "components/commerce/core/mojom/$mojom.mojom"
+  done
+fi
 
 # ---------------------------------------------------------------------------
 # Repairs to restored files
