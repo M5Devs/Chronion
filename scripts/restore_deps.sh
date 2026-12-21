@@ -45,6 +45,7 @@
 # item: histograms-ui
 # item: v8-torque-test
 # item: commerce-mojom
+# item: mojom-sources
 
 set -euo pipefail
 
@@ -335,6 +336,78 @@ if selected commerce-mojom; then
       "$RAW_BASE/components/commerce/core/mojom/$mojom.mojom?format=TEXT" \
       "components/commerce/core/mojom/$mojom.mojom"
   done
+fi
+
+
+# The prune removed the .mojom sources of many //components subtrees but kept
+# their BUILD.gn files. Any target in a layer's closure then fails at gen time
+# with "missing and no known rule to make it". Restore every .mojom that a
+# BUILD.gn still lists and that is absent from the tree.
+if [ "$VERIFY_ONLY" = 0 ] && selected mojom-sources; then
+  log "restoring pruned .mojom sources"
+  python3 - "$SRC" "$RAW_BASE" <<'PY'
+import base64
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+src, raw = sys.argv[1], sys.argv[2]
+skip_dirs = {'out', '.git', '.chronion-tools', 'node_modules'}
+missing = set()
+
+for dirpath, dirnames, filenames in os.walk(src):
+    dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+    if 'BUILD.gn' not in filenames:
+        continue
+    try:
+        text = open(os.path.join(dirpath, 'BUILD.gn'),
+                    encoding='utf-8', errors='ignore').read()
+    except OSError:
+        continue
+    if '.mojom' not in text:
+        continue
+    for match in re.finditer(r'"([^"$*]+\.mojom)"', text):
+        entry = match.group(1)
+        if entry.startswith('//'):
+            rel = entry[2:]
+        else:
+            rel = os.path.relpath(
+                os.path.normpath(os.path.join(dirpath, entry)), src)
+        if rel.startswith('..'):
+            continue
+        if not os.path.exists(os.path.join(src, rel)):
+            missing.add(rel)
+
+restored = unavailable = 0
+for rel in sorted(missing):
+    url = '%s/%s?format=TEXT' % (raw, rel)
+    data = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                data = base64.b64decode(response.read())
+            break
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                break
+            time.sleep(2 * (attempt + 1))
+        except OSError:
+            time.sleep(2 * (attempt + 1))
+    if not data:
+        print('    unavailable %s' % rel)
+        unavailable += 1
+        continue
+    dest = os.path.join(src, rel)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, 'wb') as handle:
+        handle.write(data)
+    restored += 1
+
+print('    mojom: restored %d, unavailable %d' % (restored, unavailable))
+PY
 fi
 
 # ---------------------------------------------------------------------------
