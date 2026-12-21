@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-2.1-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Extract a tarball over a tree that may contain placeholder directories.
 
 The pruned archive replaces some binaries (node, mold, libclang, ...) with a

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-2.1-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Drop missing vendored files from third_party/rust/**/BUILD.gn source lists.
 
 The pruned archive keeps every rust BUILD.gn exactly as gnrt generated it but

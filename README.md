@@ -229,6 +229,6 @@ the signal to review the patch rather than to bypass it.
 
 ## License
 
-LGPL-2.1-or-later for Chronion's scripts, GN configuration and patches,
-matching WebGTK; see `LICENSE`. The Chromium tree they operate on keeps its own
-(BSD-style) licenses, and patched Chromium files retain their original headers.
+BSD-3-Clause for Chronion's scripts, GN configuration and patches; see
+`LICENSE`. The Chromium tree they operate on keeps its own (BSD-style)
+licenses, and patched Chromium files retain their original headers.

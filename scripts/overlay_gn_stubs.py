@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-2.1-or-later
+# SPDX-License-Identifier: BSD-3-Clause
 """Make every GN label reachable in a pruned Chromium tree resolvable.
 
 GN parses every `BUILD.gn` reachable from the root target, and every `deps`
