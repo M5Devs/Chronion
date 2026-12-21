@@ -355,8 +355,29 @@ import urllib.error
 import urllib.request
 
 src, raw = sys.argv[1], sys.argv[2]
+# The archive tracks Chromium main, so a few interfaces are newer than the
+# release tag; fall back to main when the tag does not have them.
+bases = [raw, 'https://chromium.googlesource.com/chromium/src/+/refs/heads/main']
+
+
+def fetch(rel):
+    for base in bases:
+        url = '%s/%s?format=TEXT' % (base, rel)
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(url, timeout=60) as response:
+                    return base64.b64decode(response.read())
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    break
+                time.sleep(2 * (attempt + 1))
+            except OSError:
+                time.sleep(2 * (attempt + 1))
+    return None
+
+
 skip_dirs = {'out', '.git', '.chronion-tools', 'node_modules'}
-missing = set()
+pending = set()
 
 for dirpath, dirnames, filenames in os.walk(src):
     dirnames[:] = [d for d in dirnames if d not in skip_dirs]
@@ -379,23 +400,16 @@ for dirpath, dirnames, filenames in os.walk(src):
         if rel.startswith('..'):
             continue
         if not os.path.exists(os.path.join(src, rel)):
-            missing.add(rel)
+            pending.add(rel)
 
 restored = unavailable = 0
-for rel in sorted(missing):
-    url = '%s/%s?format=TEXT' % (raw, rel)
-    data = None
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as response:
-                data = base64.b64decode(response.read())
-            break
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
-                break
-            time.sleep(2 * (attempt + 1))
-        except OSError:
-            time.sleep(2 * (attempt + 1))
+seen = set()
+while pending and len(seen) < 5000:
+    rel = pending.pop()
+    if rel in seen:
+        continue
+    seen.add(rel)
+    data = fetch(rel)
     if not data:
         print('    unavailable %s' % rel)
         unavailable += 1
@@ -405,6 +419,18 @@ for rel in sorted(missing):
     with open(dest, 'wb') as handle:
         handle.write(data)
     restored += 1
+    for match in re.finditer(r'import\s+"([^"]+)"',
+                             data.decode('utf-8', 'ignore')):
+        target = match.group(1)
+        if target.startswith('//'):
+            imported = target[2:]
+        else:
+            imported = os.path.normpath(
+                os.path.join(os.path.dirname(rel), target))
+        if imported.startswith('..'):
+            continue
+        if not os.path.exists(os.path.join(src, imported)):
+            pending.add(imported)
 
 print('    mojom: restored %d, unavailable %d' % (restored, unavailable))
 PY
