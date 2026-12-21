@@ -82,9 +82,10 @@ jobs:
 
       - name: Configure and generate
         run: |
-          mkdir -p "$CHRONION_SRC/out/core"
-          cp args/core.gn "$CHRONION_SRC/out/core/args.gn"
-          "$CHRONION_SRC/buildtools/linux64/gn" gen "$CHRONION_SRC/out/core"
+          cd "$CHRONION_SRC"
+          mkdir -p out/core
+          cp "$GITHUB_WORKSPACE/args/core.gn" out/core/args.gn
+          buildtools/linux64/gn gen out/core
 
       - name: Build ${{ env.CHRONION_LAYER }}
         # Keep going on blink so the artifact upload still has a manifest of
