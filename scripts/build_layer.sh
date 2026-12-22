@@ -167,7 +167,10 @@ layer_targets() {
     base)  echo "base" ;;
     skia)  echo "skia" ;;
     v8)    echo "v8 v8_libbase v8_libplatform v8_snapshot" ;;
-    blink) echo "third_party/blink/renderer/webgtk:webgtk_engine" ;;
+    # Pure Blink: core and platform. webgtk_engine pulls the whole content
+    # layer (autofill, safe_browsing, omnibox, optimization_guide), whose
+    # browser-side files are not in this tree.
+    blink) echo "third_party/blink/renderer/core:core third_party/blink/renderer/platform:platform" ;;
     *) die "unknown layer: $1" ;;
   esac
 }
@@ -185,7 +188,7 @@ layer_globs() {
       echo "obj/v8/*.a"
       ;;
     blink)
-      echo "obj/third_party/blink/renderer/*.a obj/cc/*.a obj/ui/gl/*.a"
+      echo "obj/third_party/blink/renderer/*/*.a obj/cc/*.a obj/ui/gl/*.a"
       ;;
   esac
 }
@@ -228,11 +231,11 @@ fi
 if { [ "${CHRONION_CHECK_INPUTS:-0}" = 1 ] || [ "${CHECK_INPUTS_ONLY:-0}" = 1 ]; } \
    && [ -f "$OUT/build.ninja" ]; then
   log "checking graph inputs"
-  python3 - "$OUT/build.ninja" "$OUT" <<'PY' || true
+  python3 - "$OUT/build.ninja" "$OUT" "$TARGETS" <<'PY' || true
 import os
 import sys
 
-ninja_file, out = sys.argv[1], os.path.abspath(sys.argv[2])
+ninja_file, out, wanted = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3].split()
 
 
 def read(path):
@@ -241,40 +244,45 @@ def read(path):
 
 
 text = read(ninja_file)
-outputs, inputs = set(), set()
+edges, producer = [], {}
 queue = [text]
 seen = set()
 while queue:
     for line in queue.pop().splitlines():
         if line.startswith('build '):
             head, _, tail = line[6:].partition(':')
-            outputs.update(head.split())
-            for token in tail.split()[1:]:
-                if token in ('|', '||', '|@') or token.startswith('$'):
-                    continue
-                inputs.add(token)
+            outputs = tuple(os.path.normpath(p) for p in head.split())
+            inputs = tuple(os.path.normpath(t) for t in tail.split()[1:]
+                           if t not in ('|', '||', '|@') and not t.startswith('$'))
+            edges.append(inputs)
+            for path in outputs:
+                producer[path] = len(edges) - 1
         elif line.startswith(('subninja ', 'include ')):
             child = os.path.join(os.path.dirname(ninja_file), line.split(None, 1)[1].strip())
             if child not in seen and os.path.exists(child):
                 seen.add(child)
                 queue.append(read(child))
 
-# Ninja paths are relative to the output directory; `./x` and `x` name the
-# same target, so normalise before comparing against the output set.
+# Walk only the closure of the targets this layer asks ninja for: the file
+# describes every target in the tree, including the tests.
+stack = [path for path in wanted if path in producer]
+if not stack:
+    sys.exit('    graph inputs: cannot resolve %s in build.ninja' % ' '.join(wanted))
+visited, needed = set(), set()
+while stack:
+    edge = producer.get(stack.pop())
+    if edge is None or edge in visited:
+        continue
+    visited.add(edge)
+    for path in edges[edge]:
+        needed.add(path)
+        if path in producer:
+            stack.append(path)
+
 os.chdir(out)
-inputs = {os.path.normpath(p) for p in inputs}
-outputs = {os.path.normpath(p) for p in outputs}
-# Only sources inside the checkout matter, and the layer builds production
-# targets, so test-only sources are not inputs worth reporting.
-TEST_SUFFIXES = ('_unittest.cc', '_perftest.cc', '_browsertest.cc', '_test.cc', '.nc')
-missing = []
-for path in sorted(inputs - outputs):
-    if not path.startswith('../../') or os.path.exists(path):
-        continue
-    if path.endswith(TEST_SUFFIXES) or '/test/' in path or '/testing/' in path:
-        continue
-    missing.append(path)
-print('    graph inputs: %d missing' % len(missing))
+missing = [path for path in sorted(needed)
+           if path not in producer and not os.path.exists(path)]
+print('    graph inputs: %d missing in the closure of %s' % (len(missing), ' '.join(wanted)))
 for path in missing[:6000]:
     print('    missing-input: %s' % path)
 PY

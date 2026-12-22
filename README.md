@@ -20,7 +20,7 @@ gn v2614 and the tree's pinned Rust toolchain.
 | `base` | `//base` | `libbase.a` | builds green |
 | `skia` | `//skia` | `libskia.a` | builds green |
 | `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | metagen + Torque green, compiles cleanly |
-| `blink` | `//third_party/blink/renderer/webgtk:webgtk_engine` | Blink/cc archives | graph gaps auto-restored (86 checkouts + 21 directories, 3,455 -> 136 missing); the last 136 use fork-only paths |
+| `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | builds the pure Blink closure; the browser-layer components it used to drag in are not in this tree |
 
 `gn gen out/core` itself is green on a fully repaired tree: 16,780 targets from
 2,554 build files in a few seconds. The layer statuses above are about
@@ -38,7 +38,9 @@ worked through.
 ### Filling graph gaps automatically
 
 Ninja stops at the first absent input, so a pruned tree hides its blockers one
-at a time. The `blink` job therefore asks the graph directly:
+at a time. The `blink` job therefore asks the graph directly, restricted to the
+closure of the targets the layer builds — the file lists every target in the
+tree, tests included, so an unrestricted report names files no layer needs:
 
 ```bash
 bash scripts/build_layer.sh blink --check-inputs   # lists every missing input
@@ -48,14 +50,16 @@ Every path that reports as missing is mapped back to the checkout that owns it
 by reading the tree's own `DEPS` (including revisions written as `Var(...)`),
 and that checkout is restored in one pass. Paths that belong to no checkout are
 pulled as the smallest directory archive that contains them. Two rounds run per
-job, which took the blink graph from 3,455 missing inputs to 136.
+job, which took the whole-tree report from 3,455 missing inputs to 136.
 
-The remainder is not in any upstream ref. `components/autofill/**/at_memory/*`,
+Those 136 are not in any upstream ref: `components/autofill/**/at_memory/*`,
 `components/optimization_guide/proto/features/at_memory.proto`,
-`third_party/test_fonts/test_fonts/Ahem.ttf` and the rest of the 136 return 404
-on every Chromium tag from 140 through 149 and on `main`: their paths only
-exist in the WebGTK tree. Building `blink` therefore needs those files from the
-fork, not from a restore step. `docs/blink-missing-inputs.txt` lists them.
+`third_party/test_fonts/test_fonts/Ahem.ttf` and the rest return 404 on every
+Chromium tag from 140 through 149 and on `main`, because their paths only exist
+in the WebGTK tree. They are browser-layer and test assets, not Blink runtime,
+so the `blink` layer builds `//third_party/blink/renderer/core:core` and
+`:platform` instead of the `webgtk_engine` umbrella that linked the content
+layer. `docs/blink-missing-inputs.txt` keeps the report for reference.
 
 ## Quick start (local)
 
