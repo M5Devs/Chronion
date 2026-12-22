@@ -343,64 +343,65 @@ fi
 if [ -n "${CHRONION_MISSING_LIST:-}" ] && [ -f "$CHRONION_MISSING_LIST" ]; then
   log "restoring checkouts named by $CHRONION_MISSING_LIST"
   roots_file="$(mktemp)"
-  python3 - "$SRC" "$CHRONION_MISSING_LIST" <<'PY' > "$roots_file"
+  python3 - "$SRC" "$CHRONION_MISSING_LIST" "$CHROMIUM_GITILES" <<'PY' > "$roots_file"
 import os
 import re
 import sys
 
-src, listing = sys.argv[1], sys.argv[2]
+src, listing, gitiles = sys.argv[1], sys.argv[2], sys.argv[3]
 deps_path = os.path.join(src, 'DEPS')
-if not os.path.exists(deps_path):
-    sys.exit('no DEPS in %s' % src)
-text = open(deps_path, encoding='utf-8', errors='ignore').read()
+text = open(deps_path, encoding='utf-8', errors='ignore').read() if os.path.exists(deps_path) else ''
 
 # Variable table, so entries written as Var('libvpx_revision') resolve.
 variables = dict(re.findall(r"^\s*'([A-Za-z0-9_]+)':\s*'([^']*)',?\s*$", text, re.M))
 variables.setdefault('chromium_git', 'https://chromium.googlesource.com')
 variables.setdefault('chromium_url', 'https://chromium.googlesource.com')
 
-
-def resolve(name):
-    return variables.get(name, '')
-
-
 entries = []
 for match in re.finditer(r"^\s*'src/([^']+)':\s*(.+?)(?=\n\s*'src/|\n\s*})", text, re.M | re.S):
     path, expr = match.group(1).rstrip('/'), match.group(2)
-    parts, ok = [], True
+    parts = []
     for token in re.finditer(r"Var\('([^']+)'\)|'([^']*)'", expr):
-        if token.group(1):
-            parts.append(resolve(token.group(1)))
-        else:
-            parts.append(token.group(2))
-    joined = ''.join(parts)
-    url, _, rev = joined.partition('@')
-    if not url.startswith('http') or not rev.strip():
-        ok = False
-    if ok:
+        parts.append(variables.get(token.group(1), '') if token.group(1) else token.group(2))
+    url, _, rev = ''.join(parts).partition('@')
+    if url.startswith('http') and rev.strip():
         entries.append((path, url.strip(), rev.strip()))
-
 entries.sort(key=lambda row: len(row[0]), reverse=True)
+
 lines = [line.strip().replace('../../', '', 1) for line in open(listing, encoding='utf-8', errors='ignore')]
 lines = [line for line in lines if line]
-wanted = {}
+
+# Checkout restores first, then one path-scoped archive from the branch for
+# anything the checkout mapping did not explain.
+rows, seen = [], set()
+unmatched = []
 for rel in lines:
     for path, url, rev in entries:
         if rel == path or rel.startswith(path + '/'):
-            wanted.setdefault(path, [url, rev, rel[len(path) + 1:]])
+            if path not in seen:
+                seen.add(path)
+                rows.append((path, '%s/+archive/%s.tar.gz' % (url[:-4] if url.endswith('.git') else url, rev),
+                             rel[len(path) + 1:]))
             break
-sys.stderr.write('    deps entries: %d, missing paths: %d, checkouts: %d\n'
-                 % (len(entries), len(lines), len(wanted)))
-for path, (url, rev, sentinel) in sorted(wanted.items()):
-    print('%s\t%s\t%s\t%s' % (path, rev, url, sentinel))
+    else:
+        unmatched.append(rel)
+for rel in unmatched:
+    directory = os.path.dirname(rel)
+    if directory and directory not in seen:
+        seen.add(directory)
+        rows.append((directory, '%s/+archive/refs/heads/main/%s.tar.gz' % (gitiles, directory),
+                     os.path.basename(rel)))
+sys.stderr.write('    deps entries: %d, missing paths: %d, restores: %d\n'
+                 % (len(entries), len(lines), len(rows)))
+for dest, url, sentinel in rows:
+    print('%s\t%s\t%s' % (dest, url, sentinel))
 PY
-  while IFS="$(printf '\t')" read -r dep_path dep_rev dep_repo dep_sentinel; do
-    [ -n "$dep_path" ] || continue
-    dep_url="${dep_repo%.git}/+archive/$dep_rev.tar.gz"
+  while IFS="$(printf '\t')" read -r gap_dest gap_url gap_sentinel; do
+    [ -n "$gap_dest" ] || continue
     MISSING_ONLY=1
     FORCE_ITEM=1
-    restore_repo "deps:$dep_path" "$dep_url" "$dep_path" "$dep_sentinel" \
-      || warn "deps:$dep_path restore failed"
+    restore_repo "gap:$gap_dest" "$gap_url" "$gap_dest" "$gap_sentinel" \
+      || warn "gap:$gap_dest restore failed"
     FORCE_ITEM=0
     MISSING_ONLY=0
   done < "$roots_file"
