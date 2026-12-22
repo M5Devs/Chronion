@@ -101,6 +101,10 @@ jobs:
             [ -s /tmp/missing.txt ] || break
             CHRONION_MISSING_LIST=/tmp/missing.txt bash scripts/restore_deps.sh \
               || true
+            # A protoc action compiles a whole directory at once, so one
+            # fork-only .proto blocks every target in the bundle.
+            python3 scripts/stub_missing_protos.py /tmp/missing.txt \
+              "$CHRONION_SRC" || true
           done
 
       - name: Build ${{ env.CHRONION_LAYER }}

@@ -238,6 +238,11 @@ import sys
 ninja_file, out, wanted = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3].split()
 
 
+def unescape(token):
+    # GN escapes ':' and '$' in ninja target names as '$:' and '$$'.
+    return token.replace('$:', ':').replace('$$', '$')
+
+
 def read(path):
     with open(path, 'r', encoding='utf-8', errors='ignore') as handle:
         return handle.read().replace('$\n', ' ')
@@ -252,9 +257,9 @@ while queue:
         if line.startswith('build '):
             # Labels contain ':', so split on the first ": " rather than ':'
             head, _, tail = line[6:].partition(': ')
-            outputs = tuple(os.path.normpath(p) for p in head.split())
-            inputs = tuple(os.path.normpath(t) for t in tail.split()[1:]
-                           if t not in ('|', '||', '|@') and not t.startswith('$'))
+            outputs = tuple(os.path.normpath(unescape(p)) for p in head.split())
+            inputs = tuple(os.path.normpath(unescape(t)) for t in tail.split()[1:]
+                           if t not in ('|', '||', '|@'))
             edges.append(inputs)
             for path in outputs:
                 producer[path] = len(edges) - 1
