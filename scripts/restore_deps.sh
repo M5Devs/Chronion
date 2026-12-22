@@ -343,9 +343,11 @@ if selected components \
    && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
         || [ "$CHRONION_LAYER" = all ]; }; then
   MISSING_ONLY=1
+  FORCE_ITEM=1
   restore_repo components \
     "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/components.tar.gz" \
     components autofill/core/browser/autofill_field.cc
+  FORCE_ITEM=0
   MISSING_ONLY=0
 fi
 
@@ -354,9 +356,11 @@ if selected cc \
    && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
         || [ "$CHRONION_LAYER" = all ]; }; then
   MISSING_ONLY=1
+  FORCE_ITEM=1
   restore_repo cc-test \
     "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/cc/test.tar.gz" \
     cc/test animation_test_common.cc
+  FORCE_ITEM=0
   MISSING_ONLY=0
 fi
 

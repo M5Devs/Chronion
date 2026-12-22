@@ -273,7 +273,7 @@ for path in sorted(inputs - outputs):
         continue
     missing.append(path)
 print('    graph inputs: %d missing' % len(missing))
-for path in missing[:400]:
+for path in missing[:2000]:
     print('    missing-input: %s' % path)
 PY
 fi
