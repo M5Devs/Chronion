@@ -214,6 +214,11 @@ restore_repo() {
   tmp="$(mktemp -d)"
   download "$url" "$tmp/archive.tar.gz"
   if ! gzip -t "$tmp/archive.tar.gz" 2>/dev/null; then
+    if [ "${SOFT:-0}" = 1 ]; then
+      rm -rf "$tmp"
+      warn "$item: no archive at $url"
+      return 1
+    fi
     die "$item: response is not a gzip tarball (bad revision or URL?)"
   fi
   mkdir -p "$dest_abs"
@@ -228,6 +233,10 @@ restore_repo() {
   fi
   rm -rf "$tmp"
   if [ ! -e "$dest_abs/$sentinel" ]; then
+    if [ "${SOFT:-0}" = 1 ]; then
+      warn "$item: $dest/$sentinel is not in the archive"
+      return 1
+    fi
     die "$item: $dest/$sentinel is still missing after extraction"
   fi
   info "restored $item -> $dest"
@@ -396,16 +405,20 @@ sys.stderr.write('    deps entries: %d, missing paths: %d, restores: %d\n'
 for dest, url, sentinel in rows:
     print('%s\t%s\t%s' % (dest, url, sentinel))
 PY
+  GAP_FAILED=0
   while IFS="$(printf '\t')" read -r gap_dest gap_url gap_sentinel; do
     [ -n "$gap_dest" ] || continue
     MISSING_ONLY=1
     FORCE_ITEM=1
+    SOFT=1
     restore_repo "gap:$gap_dest" "$gap_url" "$gap_dest" "$gap_sentinel" \
-      || warn "gap:$gap_dest restore failed"
+      || GAP_FAILED=$((GAP_FAILED + 1))
     FORCE_ITEM=0
+    SOFT=0
     MISSING_ONLY=0
   done < "$roots_file"
   rm -f "$roots_file"
+  [ "$GAP_FAILED" = 0 ] || warn "$GAP_FAILED gap(s) are not in any upstream ref"
 fi
 
 # The pruned tree drops most of //components, but the engine links the content
