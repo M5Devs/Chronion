@@ -20,7 +20,7 @@ gn v2614 and the tree's pinned Rust toolchain.
 | `base` | `//base` | `libbase.a` | builds green |
 | `skia` | `//skia` | `libskia.a` | builds green |
 | `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | metagen + Torque green, compiles cleanly |
-| `blink` | `//third_party/blink/renderer/webgtk:webgtk_engine` | Blink/cc archives | blocked on pruned `//third_party/wayland-protocols/kde` protocol XMLs (commerce mojoms and exo protocols restored) |
+| `blink` | `//third_party/blink/renderer/webgtk:webgtk_engine` | Blink/cc archives | graph gaps now auto-restored (86 DEPS checkouts, 3,455 -> ~40 missing); the rest is not upstream |
 
 `gn gen out/core` itself is green on a fully repaired tree: 16,780 targets from
 2,554 build files in a few seconds. The layer statuses above are about
@@ -34,6 +34,27 @@ after 2,427 and 1,453 steps, 715 s and 580 s, artifacts collected into
 `blink` is marked experimental in CI: the job runs, uploads whatever compiled,
 and is allowed to fail while the remaining pruned-dependency blockers are
 worked through.
+
+### Filling graph gaps automatically
+
+Ninja stops at the first absent input, so a pruned tree hides its blockers one
+at a time. The `blink` job therefore asks the graph directly:
+
+```bash
+bash scripts/build_layer.sh blink --check-inputs   # lists every missing input
+```
+
+Every path that reports as missing is mapped back to the checkout that owns it
+by reading the tree's own `DEPS` (including revisions written as `Var(...)`),
+and that checkout is restored in one pass. Paths that belong to no checkout are
+pulled as the smallest directory archive that contains them. Two rounds run per
+job, which took the blink graph from 3,455 missing inputs to about 40.
+
+The remainder is not in any upstream ref: `components/autofill/**/at_memory/*`
+and `components/optimization_guide/proto/features/at_memory.proto` and friends
+return 404 on every Chromium tag from 140 through 149 and on `main`, so they
+come from the WebGTK fork rather than Chromium. `docs/blink-missing-inputs.txt`
+records the report from the last run.
 
 ## Quick start (local)
 
