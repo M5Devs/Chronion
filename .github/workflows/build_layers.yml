@@ -107,6 +107,13 @@ jobs:
               "$CHRONION_SRC" || true
           done
 
+      - name: Regenerate after restores
+        # Restored BUILD.gn files are newer than build.ninja, so ninja would
+        # try to regenerate the graph itself and stop when that fails.
+        run: |
+          cd "$CHRONION_SRC"
+          buildtools/linux64/gn gen out/core
+
       - name: Verify restored headers
         run: |
           cd "$CHRONION_SRC"
