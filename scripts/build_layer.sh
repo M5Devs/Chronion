@@ -43,6 +43,7 @@ while [ $# -gt 0 ]; do
     --jobs) JOBS="$2"; shift 2 ;;
     --gen) DO_GEN=1; shift ;;
     --keep-going) KEEP_GOING=1; shift ;;
+    --check-inputs) CHECK_INPUTS_ONLY=1; shift ;;
     --no-collect) COLLECT=0; shift ;;
     --dist) DIST="$2"; shift 2 ;;
     -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
@@ -224,7 +225,8 @@ fi
 # Ninja aborts on the first input it cannot find, which hides the rest. When
 # CHRONION_CHECK_INPUTS=1, report every input the graph expects but the tree
 # lacks, so a whole batch can be restored in one pass.
-if [ "${CHRONION_CHECK_INPUTS:-0}" = 1 ] && [ -f "$OUT/build.ninja" ]; then
+if { [ "${CHRONION_CHECK_INPUTS:-0}" = 1 ] || [ "${CHECK_INPUTS_ONLY:-0}" = 1 ]; } \
+   && [ -f "$OUT/build.ninja" ]; then
   log "checking graph inputs"
   python3 - "$OUT/build.ninja" "$OUT" <<'PY' || true
 import os
@@ -276,6 +278,9 @@ print('    graph inputs: %d missing' % len(missing))
 for path in missing[:2000]:
     print('    missing-input: %s' % path)
 PY
+  if [ "${CHECK_INPUTS_ONLY:-0}" = 1 ]; then
+    exit 0
+  fi
 fi
 
 log "ninja $LAYER: $TARGETS"

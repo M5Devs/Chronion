@@ -337,6 +337,54 @@ if selected tflite-schema \
   FORCE_ITEM=0
 fi
 
+# Any other pruned checkout the build graph names can be filled from DEPS: map
+# each missing path to the longest matching DEPS entry and restore that
+# checkout once. CHRONION_MISSING_LIST holds one repo-relative path per line.
+if [ -n "${CHRONION_MISSING_LIST:-}" ] && [ -f "$CHRONION_MISSING_LIST" ]; then
+  log "restoring checkouts named by $CHRONION_MISSING_LIST"
+  roots_file="$(mktemp)"
+  python3 - "$SRC" "$CHRONION_MISSING_LIST" <<'PY' > "$roots_file"
+import os
+import re
+import sys
+
+src, listing = sys.argv[1], sys.argv[2]
+text = open(os.path.join(src, 'DEPS'), encoding='utf-8', errors='ignore').read()
+entry = re.compile(
+    r"'src/([^']+)'\s*:\s*"
+    r"Var\('(?:chromium_git|chromium_url)'\)\s*\+\s*'([^']+)'"
+    r"\s*\+\s*'@'\s*\+\s*'([0-9a-f]{40})'")
+checkouts = []
+for path, repo, rev in entry.findall(text):
+    checkouts.append((path.rstrip('/'), repo.rstrip('/'), rev))
+checkouts.sort(key=lambda row: len(row[0]), reverse=True)
+
+wanted = {}
+for line in open(listing, encoding='utf-8', errors='ignore'):
+    rel = line.strip().replace('../../', '', 1)
+    if not rel:
+        continue
+    for path, repo, rev in checkouts:
+        if rel == path or rel.startswith(path + '/'):
+            sentinel = rel[len(path) + 1:]
+            wanted.setdefault(path, [repo, rev, sentinel])
+            break
+for path, (repo, rev, sentinel) in sorted(wanted.items()):
+    print('%s\t%s\t%s\t%s' % (path, rev, repo, sentinel))
+PY
+  while IFS="$(printf '\t')" read -r dep_path dep_rev dep_repo dep_sentinel; do
+    [ -n "$dep_path" ] || continue
+    dep_url="${dep_repo%.git}/+archive/$dep_rev.tar.gz"
+    MISSING_ONLY=1
+    FORCE_ITEM=1
+    restore_repo "deps:$dep_path" "$dep_url" "$dep_path" "$dep_sentinel" \
+      || warn "deps:$dep_path restore failed"
+    FORCE_ITEM=0
+    MISSING_ONLY=0
+  done < "$roots_file"
+  rm -f "$roots_file"
+fi
+
 # The pruned tree drops most of //components, but the engine links the content
 # layer, so the browser-side components have to come back.
 if selected components \

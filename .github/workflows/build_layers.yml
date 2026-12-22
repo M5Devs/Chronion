@@ -87,6 +87,21 @@ jobs:
           cp "$GITHUB_WORKSPACE/args/core.gn" out/core/args.gn
           buildtools/linux64/gn gen out/core
 
+      - name: Fill remaining graph gaps
+        # Ninja stops at the first absent input, so ask the graph what is
+        # missing and restore those DEPS checkouts in one pass.
+        if: env.CHRONION_LAYER == 'blink'
+        run: |
+          bash scripts/build_layer.sh "$CHRONION_LAYER" --check-inputs \
+            2>&1 | tee /tmp/inputs.log
+          grep -o 'missing-input: .*' /tmp/inputs.log \
+            | sed 's/^missing-input: //' > /tmp/missing.txt || true
+          wc -l /tmp/missing.txt
+          if [ -s /tmp/missing.txt ]; then
+            CHRONION_MISSING_LIST=/tmp/missing.txt bash scripts/restore_deps.sh \
+              || true
+          fi
+
       - name: Build ${{ env.CHRONION_LAYER }}
         # Keep going on blink so the artifact upload still has a manifest of
         # whatever compiled before the blocked target.
