@@ -194,7 +194,7 @@ restore_repo() {
   shift 4
   local dest_abs="$SRC/$dest" tmp
 
-  if [ -e "$dest_abs/$sentinel" ] && [ "$FORCE" = 0 ]; then
+  if [ -e "$dest_abs/$sentinel" ] && [ "$FORCE" = 0 ] && [ "${FORCE_ITEM:-0}" = 0 ]; then
     info "present  $item"
     PRESENT=$((PRESENT + 1))
     return 0
@@ -290,9 +290,19 @@ for idl_dir in core modules; do
   if selected blink-idl \
      && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
           || [ "$CHRONION_LAYER" = all ]; }; then
+    # "modules" has no reliably pruned sentinel, so always re-extract its IDLs;
+    # the archive is a few megabytes and only *.idl members are written.
+    if [ "$idl_dir" = core ]; then
+      sentinel="mojo/test/mojo_interface_interceptor.idl"
+      FORCE_ITEM=0
+    else
+      sentinel="BUILD.gn"
+      FORCE_ITEM=1
+    fi
     restore_repo "blink-$idl_dir-idl" \
       "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/third_party/blink/renderer/$idl_dir.tar.gz" \
-      "third_party/blink/renderer/$idl_dir" . --wildcards '*.idl'
+      "third_party/blink/renderer/$idl_dir" "$sentinel" --wildcards '*.idl'
+    FORCE_ITEM=0
   fi
 done
 
