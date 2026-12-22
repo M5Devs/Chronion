@@ -418,6 +418,21 @@ sys.stderr.write('    deps entries: %d, missing paths: %d, restores: %d\n'
 for dest, url, sentinel in rows:
     print('%s\t%s\t%s' % (dest, url, sentinel))
 PY
+  # The DEPS entry for material_color_utilities builds its URL from Var()
+  # pieces plus a bare revision, which the generic mapper cannot read, so it
+  # gets restored from the revision DEPS names.
+  if [ -e "$SRC/third_party/material_color_utilities/src" ] || \
+     grep -q material_color_utilities /tmp/missing.txt 2>/dev/null; then
+    MISSING_ONLY=1
+    FORCE_ITEM=1
+    restore_repo "material_color_utilities" \
+      "https://chromium.googlesource.com/external/github.com/material-foundation/material-color-utilities/+archive/13434b50dcb64a482cc91191f8cf6151d90f5465.tar.gz" \
+      "third_party/material_color_utilities/src" "cpp/blend/blend.cc" \
+      || warn "material_color_utilities restore failed"
+    FORCE_ITEM=0
+    MISSING_ONLY=0
+  fi
+
   GAP_FAILED=0
   while IFS="$(printf '\t')" read -r gap_dest gap_url gap_sentinel; do
     [ -n "$gap_dest" ] || continue
