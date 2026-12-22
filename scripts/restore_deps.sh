@@ -57,6 +57,7 @@
 # item: protobuf
 # item: search-engines-data
 # item: blink-idl
+# item: blink-idl-gaps
 
 set -euo pipefail
 
@@ -305,6 +306,70 @@ for idl_dir in core modules; do
     FORCE_ITEM=0
   fi
 done
+
+# The archive's Chromium revision is newer than the restore tag, so some IDL
+# files the tree's own gni lists name are absent from both the checkout and the
+# tag archive. Fetch those individually, preferring the tree's own branch.
+if selected blink-idl-gaps \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  python3 - "$SRC" "$CHROMIUM_GITILES" "refs/heads/main" "$CHROMIUM_TAG" <<'PY'
+import base64
+import concurrent.futures
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+src, gitiles = sys.argv[1], sys.argv[2]
+bases = [gitiles + '/+/' + ref for ref in sys.argv[3:]]
+gni = ['third_party/blink/renderer/bindings/idl_in_core.gni',
+       'third_party/blink/renderer/bindings/idl_in_modules.gni']
+pattern = re.compile(r'"//(third_party/blink/renderer/[^"]+\.idl)"')
+wanted = set()
+for rel in gni:
+    path = os.path.join(src, rel)
+    if os.path.exists(path):
+        with open(path, 'r', encoding='utf-8', errors='ignore') as handle:
+            wanted.update(pattern.findall(handle.read()))
+missing = sorted(rel for rel in wanted if not os.path.exists(os.path.join(src, rel)))
+if not missing:
+    print('    idl gaps: none')
+    raise SystemExit(0)
+
+
+def fetch(rel):
+    for base in bases:
+        url = '%s/%s?format=TEXT' % (base, rel)
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(url, timeout=60) as response:
+                    return base64.b64decode(response.read())
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    break
+                time.sleep(1.5 * (attempt + 1))
+            except OSError:
+                time.sleep(1.5 * (attempt + 1))
+    return None
+
+
+restored = failed = 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    for rel, data in zip(missing, pool.map(fetch, missing)):
+        if not data:
+            failed += 1
+            continue
+        dest = os.path.join(src, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, 'wb') as handle:
+            handle.write(data)
+        restored += 1
+print('    idl gaps: restored %d, unavailable %d' % (restored, failed))
+PY
+fi
 
 # //third_party/search_engines_data/resources is a DEPS checkout; the prepopulated
 # engine codegen reads its definitions.
