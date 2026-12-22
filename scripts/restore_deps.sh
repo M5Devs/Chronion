@@ -217,7 +217,15 @@ restore_repo() {
     die "$item: response is not a gzip tarball (bad revision or URL?)"
   fi
   mkdir -p "$dest_abs"
-  tar -xzf "$tmp/archive.tar.gz" -C "$dest_abs" "$@"
+  if [ "${MISSING_ONLY:-0}" = 1 ]; then
+    # The checkout is often newer than the archive, so only fill the gaps and
+    # never replace a file the tree already has.
+    mkdir -p "$tmp/tree"
+    tar -xzf "$tmp/archive.tar.gz" -C "$tmp/tree" "$@"
+    cp -rn "$tmp/tree/." "$dest_abs/"
+  else
+    tar -xzf "$tmp/archive.tar.gz" -C "$dest_abs" "$@"
+  fi
   rm -rf "$tmp"
   if [ ! -e "$dest_abs/$sentinel" ]; then
     die "$item: $dest/$sentinel is still missing after extraction"
@@ -334,18 +342,22 @@ fi
 if selected components \
    && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
         || [ "$CHRONION_LAYER" = all ]; }; then
+  MISSING_ONLY=1
   restore_repo components \
     "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/components.tar.gz" \
     components autofill/core/browser/autofill_field.cc
+  MISSING_ONLY=0
 fi
 
 # //cc test support is pruned with the rest of the test scaffolding.
 if selected cc \
    && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
         || [ "$CHRONION_LAYER" = all ]; }; then
+  MISSING_ONLY=1
   restore_repo cc-test \
     "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/cc/test.tar.gz" \
     cc/test animation_test_common.cc
+  MISSING_ONLY=0
 fi
 
 # //third_party/libphonenumber is pruned; the metadata codegen reads its sources.
