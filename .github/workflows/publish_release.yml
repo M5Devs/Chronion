@@ -1,0 +1,70 @@
+name: publish-release
+
+# Attach the archives from a green layer build to a GitHub Release. The layers
+# build in separate jobs, so the artifacts of one run are collected together.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create or update'
+        required: true
+      run_id:
+        description: 'build-layers run id (blank: latest successful run)'
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the source run
+        id: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          run_id="${{ inputs.run_id }}"
+          if [ -z "$run_id" ]; then
+            run_id="$(gh run list -R "$GITHUB_REPOSITORY" \
+              --workflow build_layers.yml --status success --limit 1 \
+              --json databaseId -q '.[0].databaseId')"
+          fi
+          if [ -z "$run_id" ]; then
+            echo "no successful build-layers run to publish" >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "publishing artifacts of run $run_id"
+
+      - name: Download artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run download "${{ steps.source.outputs.run_id }}" \
+            -R "$GITHUB_REPOSITORY" -D dist
+          find dist -type f | sort | head -50
+          du -sh dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ inputs.tag }}"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $tag exists, uploading over it"
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" \
+              --title "Chronion $tag" \
+              --notes "Layer archives built from ${{ steps.source.outputs.run_id }}." \
+              --prerelease
+          fi
+          mapfile -t files < <(find dist -type f)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no artifact files were downloaded" >&2
+            exit 1
+          fi
+          gh release upload "$tag" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
