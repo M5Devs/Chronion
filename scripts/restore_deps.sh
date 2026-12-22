@@ -56,6 +56,7 @@
 # item: flatbuffers
 # item: protobuf
 # item: search-engines-data
+# item: blink-idl
 
 set -euo pipefail
 
@@ -282,6 +283,18 @@ maybe wayland restore_repo wayland \
 maybe wayland-protocols restore_repo wayland-protocols \
   "https://chromium.googlesource.com/external/anongit.freedesktop.org/git/wayland/wayland-protocols/+archive/ee78491a237eaff9389a0ccf8680521d074407d3.tar.gz" \
   third_party/wayland-protocols/src stable/xdg-shell/xdg-shell.xml
+
+# The prune drops test-only and rarely used IDL files, but the web IDL pickles
+# list every interface in core/ and modules/.
+for idl_dir in core modules; do
+  if selected blink-idl \
+     && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+          || [ "$CHRONION_LAYER" = all ]; }; then
+    restore_repo "blink-$idl_dir-idl" \
+      "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/third_party/blink/renderer/$idl_dir.tar.gz" \
+      "third_party/blink/renderer/$idl_dir" . --wildcards '*.idl'
+  fi
+done
 
 # //third_party/search_engines_data/resources is a DEPS checkout; the prepopulated
 # engine codegen reads its definitions.
