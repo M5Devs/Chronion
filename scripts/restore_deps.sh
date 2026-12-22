@@ -453,32 +453,6 @@ for dest, url, sentinel in rows:
     print('%s\t%s\t%s' % (dest, url, sentinel))
 PY
 
-  # GN files the pruned tree keeps as placeholder stubs. A stub still lets
-  # gn gen succeed, but the target it defines carries none of the include_dirs
-  # its real version declares, so every header the library includes by its own
-  # path is invisible to the compiler.
-  while IFS= read -r rel; do
-    [ -n "$rel" ] || continue
-    dest="$SRC/$rel"
-    tmp="$(mktemp)"
-    if download "$CHROMIUM_GITILES/+/$CHROMIUM_TAG/$rel?format=TEXT" "$tmp.b64" \
-       && base64 -d "$tmp.b64" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
-      if cmp -s "$tmp" "$dest"; then
-        info "present  $rel"
-      else
-        mkdir -p "$(dirname "$dest")"
-        cp "$tmp" "$dest"
-        info "restored $rel"
-        RESTORED=$((RESTORED + 1))
-      fi
-    else
-      warn "could not fetch $rel"
-    fi
-    rm -f "$tmp" "$tmp.b64"
-  done <<'GNFILES'
-net/third_party/quiche/BUILD.gn
-third_party/webrtc_overrides/BUILD.gn
-GNFILES
 
   # The DEPS entry for material_color_utilities builds its URL from Var()
   # pieces plus a bare revision, which the generic mapper cannot read, so it

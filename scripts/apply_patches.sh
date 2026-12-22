@@ -257,6 +257,29 @@ if failed:
     for line in failed:
         print('    ! %s' % line, file=sys.stderr)
     sys.exit(1)
+
+# --- Include paths for the libraries the pruned tree only stubs.
+# Their BUILD.gn stubs compile the sources but declare no include_dirs, so the
+# compiler cannot see a library's own `#include "lib/..."` paths. The real
+# BUILD.gn files cannot be used: they reference targets the stubs never define.
+patch('build/config/compiler/BUILD.gn',
+      '''config("compiler") {
+  asmflags = []
+  cflags = []
+''',
+      '''config("compiler") {
+  # Chronion: the pruned tree stubs some libraries' BUILD.gn, which drops the
+  # include_dirs those targets would normally export.
+  include_dirs = [
+    "//net/third_party/quiche/src",
+    "//third_party/dawn/include",
+    "//third_party/spirv-headers/src/include",
+    "//third_party/webrtc",
+  ]
+  asmflags = []
+  cflags = []
+''',
+      '"//net/third_party/quiche/src",')
 PY
 
 # ---------------------------------------------------------------------------
@@ -421,6 +444,7 @@ if [ "$DRY_RUN" = 0 ] \
   "$REPO_ROOT/scripts/restore_deps.sh" --dir "$SRC" --mojoms-only \
     || warn "mojom restore pass failed"
 fi
+
 
 # --- More libstdc++ 14 gaps. libstdc++'s std::string::const_iterator is a
 # wrapped iterator, and its consteval support rejects call sites libc++ accepts.
