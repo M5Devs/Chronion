@@ -422,6 +422,33 @@ if [ "$DRY_RUN" = 0 ] \
     || warn "mojom restore pass failed"
 fi
 
+# --- More libstdc++ 14 gaps. libstdc++'s std::string::const_iterator is a
+# wrapped iterator, and its consteval support rejects call sites libc++ accepts.
+python3 - "$SRC" <<'PY'
+import os
+import sys
+
+src = sys.argv[1]
+
+
+def sub(path, old, new):
+    full = os.path.join(src, path)
+    try:
+        text = open(full, encoding='utf-8').read()
+    except FileNotFoundError:
+        return
+    if old not in text:
+        return
+    open(full, 'w', encoding='utf-8').write(text.replace(old, new))
+    print('    patched ' + path)
+
+
+sub('net/cookies/cookie_util.cc', 'std::string::const_iterator',
+    'std::string_view::const_iterator')
+sub('sql/database.h', 'consteval Tag(const char* tag_value)',
+    'constexpr Tag(const char* tag_value)')
+PY
+
 # --- std::ranges::starts_with is C++23 and libstdc++ 14 has no overload for it.
 python3 - "$SRC/crypto/unexportable_key_software_unsecure.cc" <<'PY'
 import sys
