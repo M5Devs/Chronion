@@ -221,6 +221,41 @@ if [ "$KEEP_GOING" = 1 ]; then
   NINJA_ARGS+=(-k 0)
 fi
 
+# Ninja aborts on the first input it cannot find, which hides the rest. When
+# CHRONION_CHECK_INPUTS=1, report every input the graph expects but the tree
+# lacks, so a whole batch can be restored in one pass.
+if [ "${CHRONION_CHECK_INPUTS:-0}" = 1 ] && [ -f "$OUT/build.ninja" ]; then
+  log "checking graph inputs"
+  python3 - "$OUT/build.ninja" "$OUT" <<'PY' || true
+import os
+import sys
+
+ninja_file, out = sys.argv[1], os.path.abspath(sys.argv[2])
+with open(ninja_file, 'r', encoding='utf-8', errors='ignore') as handle:
+    text = handle.read().replace('$\n', ' ')
+outputs, inputs = set(), set()
+for line in text.splitlines():
+    if not line.startswith('build '):
+        continue
+    head, _, tail = line[6:].partition(':')
+    outs = head.split()
+    outputs.update(outs)
+    parts = tail.split()
+    for token in parts[1:]:
+        if token in ('|', '||', '|@'):
+            continue
+        if token.startswith('$'):
+            continue
+        inputs.add(token)
+# Ninja paths are relative to the output directory.
+os.chdir(out)
+missing = sorted(p for p in inputs - outputs if not os.path.exists(p))
+print('    graph inputs: %d missing' % len(missing))
+for path in missing[:200]:
+    print('    missing-input: %s' % path)
+PY
+fi
+
 log "ninja $LAYER: $TARGETS"
 START="$(date +%s)"
 set +e

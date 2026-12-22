@@ -94,6 +94,7 @@ jobs:
           extra=""
           if [ "$CHRONION_LAYER" = "blink" ]; then
             extra="--keep-going"
+            export CHRONION_CHECK_INPUTS=1
           fi
           bash scripts/build_layer.sh "$CHRONION_LAYER" \
             --jobs "$NINJA_JOBS" $extra

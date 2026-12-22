@@ -60,6 +60,7 @@
 # item: blink-idl-gaps
 # item: tflite-schema
 # item: xla-tsl-protos
+# item: libphonenumber
 
 set -euo pipefail
 
@@ -324,6 +325,15 @@ if selected tflite-schema \
     "$tflite_archive/tensorflow/lite.tar.gz" \
     third_party/tflite/src/tensorflow/lite schema/schema_generated.h
   FORCE_ITEM=0
+fi
+
+# //third_party/libphonenumber is pruned; the metadata codegen reads its sources.
+if selected libphonenumber \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_deps_repo libphonenumber third_party/libphonenumber/dist \
+    third_party/libphonenumber/src cpp/src/phonenumbers/lite_metadata.cc \
+    "https://chromium.googlesource.com/external/libphonenumber/+archive/9d46308f313f2bf8dbce1dfd4f364633ca869ca7.tar.gz"
 fi
 
 # tensorflow/third_party/xla is a git submodule, so the tflite checkout has no
