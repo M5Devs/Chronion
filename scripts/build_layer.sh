@@ -250,7 +250,8 @@ seen = set()
 while queue:
     for line in queue.pop().splitlines():
         if line.startswith('build '):
-            head, _, tail = line[6:].partition(':')
+            # Labels contain ':', so split on the first ": " rather than ':'
+            head, _, tail = line[6:].partition(': ')
             outputs = tuple(os.path.normpath(p) for p in head.split())
             inputs = tuple(os.path.normpath(t) for t in tail.split()[1:]
                            if t not in ('|', '||', '|@') and not t.startswith('$'))
