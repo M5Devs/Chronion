@@ -61,6 +61,8 @@
 # item: tflite-schema
 # item: xla-tsl-protos
 # item: libphonenumber
+# item: components
+# item: cc
 
 set -euo pipefail
 
@@ -325,6 +327,25 @@ if selected tflite-schema \
     "$tflite_archive/tensorflow/lite.tar.gz" \
     third_party/tflite/src/tensorflow/lite schema/schema_generated.h
   FORCE_ITEM=0
+fi
+
+# The pruned tree drops most of //components, but the engine links the content
+# layer, so the browser-side components have to come back.
+if selected components \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_repo components \
+    "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/components.tar.gz" \
+    components autofill/core/browser/autofill_field.cc
+fi
+
+# //cc test support is pruned with the rest of the test scaffolding.
+if selected cc \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  restore_repo cc-test \
+    "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/cc/test.tar.gz" \
+    cc/test animation_test_common.cc
 fi
 
 # //third_party/libphonenumber is pruned; the metadata codegen reads its sources.
