@@ -231,22 +231,32 @@ import os
 import sys
 
 ninja_file, out = sys.argv[1], os.path.abspath(sys.argv[2])
-with open(ninja_file, 'r', encoding='utf-8', errors='ignore') as handle:
-    text = handle.read().replace('$\n', ' ')
+
+
+def read(path):
+    with open(path, 'r', encoding='utf-8', errors='ignore') as handle:
+        return handle.read().replace('$\n', ' ')
+
+
+text = read(ninja_file)
 outputs, inputs = set(), set()
-for line in text.splitlines():
-    if not line.startswith('build '):
-        continue
-    head, _, tail = line[6:].partition(':')
-    outs = head.split()
-    outputs.update(outs)
-    parts = tail.split()
-    for token in parts[1:]:
-        if token in ('|', '||', '|@'):
-            continue
-        if token.startswith('$'):
-            continue
-        inputs.add(token)
+queue = [text]
+seen = set()
+while queue:
+    for line in queue.pop().splitlines():
+        if line.startswith('build '):
+            head, _, tail = line[6:].partition(':')
+            outputs.update(head.split())
+            for token in tail.split()[1:]:
+                if token in ('|', '||', '|@') or token.startswith('$'):
+                    continue
+                inputs.add(token)
+        elif line.startswith(('subninja ', 'include ')):
+            child = os.path.join(os.path.dirname(ninja_file), line.split(None, 1)[1].strip())
+            if child not in seen and os.path.exists(child):
+                seen.add(child)
+                queue.append(read(child))
+
 # Ninja paths are relative to the output directory; `./x` and `x` name the
 # same target, so normalise before comparing against the output set.
 os.chdir(out)
@@ -254,7 +264,7 @@ inputs = {os.path.normpath(p) for p in inputs}
 outputs = {os.path.normpath(p) for p in outputs}
 missing = sorted(p for p in inputs - outputs if not os.path.exists(p))
 print('    graph inputs: %d missing' % len(missing))
-for path in missing[:200]:
+for path in missing[:400]:
     print('    missing-input: %s' % path)
 PY
 fi
