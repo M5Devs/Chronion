@@ -262,7 +262,16 @@ while queue:
 os.chdir(out)
 inputs = {os.path.normpath(p) for p in inputs}
 outputs = {os.path.normpath(p) for p in outputs}
-missing = sorted(p for p in inputs - outputs if not os.path.exists(p))
+# Only sources inside the checkout matter, and the layer builds production
+# targets, so test-only sources are not inputs worth reporting.
+TEST_SUFFIXES = ('_unittest.cc', '_perftest.cc', '_browsertest.cc', '_test.cc', '.nc')
+missing = []
+for path in sorted(inputs - outputs):
+    if not path.startswith('../../') or os.path.exists(path):
+        continue
+    if path.endswith(TEST_SUFFIXES) or '/test/' in path or '/testing/' in path:
+        continue
+    missing.append(path)
 print('    graph inputs: %d missing' % len(missing))
 for path in missing[:400]:
     print('    missing-input: %s' % path)
