@@ -120,15 +120,16 @@ maybe() {
 }
 
 download() {
-  local url="$1" out="$2" want="${3:-}" attempt got
+  local url="$1" out="$2" want="${3:-}" attempt got code
   local tmp="$out.part"
   if [ -n "$want" ] && [ -f "$out" ] \
      && [ "$(sha256sum "$out" | cut -d' ' -f1)" = "$want" ]; then
     return 0
   fi
   for attempt in 1 2 3 4; do
-    if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 900 \
-         "$url" -o "$tmp"; then
+    code="$(curl -sSL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 900 \
+      -o "$tmp" -w '%{http_code}' "$url")" || code=000
+    if [ "$code" = 200 ]; then
       if [ -n "$want" ]; then
         got="$(sha256sum "$tmp" | cut -d' ' -f1)"
         if [ "$got" != "$want" ]; then
@@ -141,10 +142,22 @@ download() {
       mv "$tmp" "$out"
       return 0
     fi
-    warn "download attempt $attempt failed: $url"
+    if [ "$code" = 404 ]; then
+      rm -f "$tmp"
+      if [ "${SOFT:-0}" = 1 ]; then
+        warn "no such path upstream: $url"
+        return 1
+      fi
+      die "404 for $url"
+    fi
+    warn "download attempt $attempt failed: $url (http $code)"
     sleep $((attempt * 3))
   done
   rm -f "$tmp"
+  if [ "${SOFT:-0}" = 1 ]; then
+    warn "could not download $url"
+    return 1
+  fi
   die "could not download $url"
 }
 
@@ -212,7 +225,7 @@ restore_repo() {
   fi
 
   tmp="$(mktemp -d)"
-  download "$url" "$tmp/archive.tar.gz"
+  download "$url" "$tmp/archive.tar.gz" || { rm -rf "$tmp"; return 1; }
   if ! gzip -t "$tmp/archive.tar.gz" 2>/dev/null; then
     if [ "${SOFT:-0}" = 1 ]; then
       rm -rf "$tmp"
