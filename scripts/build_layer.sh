@@ -275,7 +275,7 @@ for path in sorted(inputs - outputs):
         continue
     missing.append(path)
 print('    graph inputs: %d missing' % len(missing))
-for path in missing[:2000]:
+for path in missing[:6000]:
     print('    missing-input: %s' % path)
 PY
   if [ "${CHECK_INPUTS_ONLY:-0}" = 1 ]; then

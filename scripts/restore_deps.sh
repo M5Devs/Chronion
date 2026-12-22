@@ -417,6 +417,10 @@ if selected components \
   restore_repo components \
     "$CHROMIUM_GITILES/+archive/$CHROMIUM_TAG/components.tar.gz" \
     components autofill/core/browser/autofill_field.cc
+  # Files added after the restore tag only exist on the branch.
+  restore_repo components-main \
+    "$CHROMIUM_GITILES/+archive/refs/heads/main/components.tar.gz" \
+    components autofill/core/browser/autofill_field.cc
   FORCE_ITEM=0
   MISSING_ONLY=0
 fi
