@@ -349,28 +349,50 @@ import re
 import sys
 
 src, listing = sys.argv[1], sys.argv[2]
-text = open(os.path.join(src, 'DEPS'), encoding='utf-8', errors='ignore').read()
-entry = re.compile(
-    r"'src/([^']+)'\s*:\s*"
-    r"Var\('(?:chromium_git|chromium_url)'\)\s*\+\s*'([^']+)'"
-    r"\s*\+\s*'@'\s*\+\s*'([0-9a-f]{40})'")
-checkouts = []
-for path, repo, rev in entry.findall(text):
-    checkouts.append((path.rstrip('/'), repo.rstrip('/'), rev))
-checkouts.sort(key=lambda row: len(row[0]), reverse=True)
+deps_path = os.path.join(src, 'DEPS')
+if not os.path.exists(deps_path):
+    sys.exit('no DEPS in %s' % src)
+text = open(deps_path, encoding='utf-8', errors='ignore').read()
 
+# Variable table, so entries written as Var('libvpx_revision') resolve.
+variables = dict(re.findall(r"^\s*'([A-Za-z0-9_]+)':\s*'([^']*)',?\s*$", text, re.M))
+variables.setdefault('chromium_git', 'https://chromium.googlesource.com')
+variables.setdefault('chromium_url', 'https://chromium.googlesource.com')
+
+
+def resolve(name):
+    return variables.get(name, '')
+
+
+entries = []
+for match in re.finditer(r"^\s*'src/([^']+)':\s*(.+?)(?=\n\s*'src/|\n\s*})", text, re.M | re.S):
+    path, expr = match.group(1).rstrip('/'), match.group(2)
+    parts, ok = [], True
+    for token in re.finditer(r"Var\('([^']+)'\)|'([^']*)'", expr):
+        if token.group(1):
+            parts.append(resolve(token.group(1)))
+        else:
+            parts.append(token.group(2))
+    joined = ''.join(parts)
+    url, _, rev = joined.partition('@')
+    if not url.startswith('http') or not rev.strip():
+        ok = False
+    if ok:
+        entries.append((path, url.strip(), rev.strip()))
+
+entries.sort(key=lambda row: len(row[0]), reverse=True)
+lines = [line.strip().replace('../../', '', 1) for line in open(listing, encoding='utf-8', errors='ignore')]
+lines = [line for line in lines if line]
 wanted = {}
-for line in open(listing, encoding='utf-8', errors='ignore'):
-    rel = line.strip().replace('../../', '', 1)
-    if not rel:
-        continue
-    for path, repo, rev in checkouts:
+for rel in lines:
+    for path, url, rev in entries:
         if rel == path or rel.startswith(path + '/'):
-            sentinel = rel[len(path) + 1:]
-            wanted.setdefault(path, [repo, rev, sentinel])
+            wanted.setdefault(path, [url, rev, rel[len(path) + 1:]])
             break
-for path, (repo, rev, sentinel) in sorted(wanted.items()):
-    print('%s\t%s\t%s\t%s' % (path, rev, repo, sentinel))
+sys.stderr.write('    deps entries: %d, missing paths: %d, checkouts: %d\n'
+                 % (len(entries), len(lines), len(wanted)))
+for path, (url, rev, sentinel) in sorted(wanted.items()):
+    print('%s\t%s\t%s\t%s' % (path, rev, url, sentinel))
 PY
   while IFS="$(printf '\t')" read -r dep_path dep_rev dep_repo dep_sentinel; do
     [ -n "$dep_path" ] || continue
