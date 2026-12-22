@@ -362,6 +362,26 @@ fi
 # Any other pruned checkout the build graph names can be filled from DEPS: map
 # each missing path to the longest matching DEPS entry and restore that
 # checkout once. CHRONION_MISSING_LIST holds one repo-relative path per line.
+# Headers the preprocessor opens but the ninja graph never lists, so the
+# missing-input check cannot see them. Revisions come from DEPS.
+if [ "$VERIFY_ONLY" = 0 ]; then
+  while IFS='|' read -r name url dest sentinel; do
+    [ -n "$name" ] || continue
+    MISSING_ONLY=1
+    restore_repo "$name" "$url" "$dest" "$sentinel" || warn "$name restore failed"
+    MISSING_ONLY=0
+  done <<'SPECS'
+  quiche|https://quiche.googlesource.com/quiche/+archive/42cbfedd76691c19af012a3d717fca07d7b09cc9.tar.gz|net/third_party/quiche/src|quiche/common/structured_headers.h
+  gemmlowp|https://chromium.googlesource.com/external/github.com/google/gemmlowp/+archive/16e8662c34917be0065110bfcd9cc27d30f52fdf.tar.gz|third_party/gemmlowp/src|fixedpoint/fixedpoint.h
+  eigen3|https://chromium.googlesource.com/external/gitlab.com/libeigen/eigen/+archive/cd4f989f8f9288ab5aed1643ecb04c7be021021e.tar.gz|third_party/eigen3/src|Eigen/Core
+  fp16|https://chromium.googlesource.com/external/github.com/Maratyszcza/FP16/+archive/3d2de1816307bac63c16a297e8c4dc501b4076df.tar.gz|third_party/fp16/src|include/fp16/fp16.h
+  fxdiv|https://chromium.googlesource.com/external/github.com/Maratyszcza/FXdiv/+archive/63058eff77e11aa15bf531df5dd34395ec3017c8.tar.gz|third_party/fxdiv/src|include/fxdiv.h
+  spirv-headers|https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Headers/+archive/6bb105b6c4b3a246e1e6bb96366fe14c6dbfde83.tar.gz|third_party/spirv-headers/src|include/spirv/unified1/spirv.hpp
+  webrtc|https://webrtc.googlesource.com/src/+archive/1dfd30cf31a029cd127674a11e65c54c07afaf5d.tar.gz|third_party/webrtc|rtc_base/system/rtc_export.h
+  dawn|https://dawn.googlesource.com/dawn/+archive/0368e499eb97e4f6ac070749761e9949981259f5.tar.gz|third_party/dawn|include/webgpu/webgpu.h
+SPECS
+fi
+
 if [ -n "${CHRONION_MISSING_LIST:-}" ] && [ -f "$CHRONION_MISSING_LIST" ]; then
   log "restoring checkouts named by $CHRONION_MISSING_LIST"
   roots_file="$(mktemp)"
@@ -418,6 +438,7 @@ sys.stderr.write('    deps entries: %d, missing paths: %d, restores: %d\n'
 for dest, url, sentinel in rows:
     print('%s\t%s\t%s' % (dest, url, sentinel))
 PY
+
   # The DEPS entry for material_color_utilities builds its URL from Var()
   # pieces plus a bare revision, which the generic mapper cannot read, so it
   # gets restored from the revision DEPS names.

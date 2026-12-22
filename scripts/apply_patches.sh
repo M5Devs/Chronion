@@ -422,4 +422,25 @@ if [ "$DRY_RUN" = 0 ] \
     || warn "mojom restore pass failed"
 fi
 
+# --- std::ranges::starts_with is C++23 and libstdc++ 14 has no overload for it.
+python3 - "$SRC/crypto/unexportable_key_software_unsecure.cc" <<'PY'
+import sys
+
+path = sys.argv[1]
+try:
+    text = open(path, encoding='utf-8').read()
+except FileNotFoundError:
+    raise SystemExit(0)
+if 'std::ranges::starts_with(' not in text:
+    raise SystemExit(0)
+text = text.replace('std::ranges::starts_with(', 'base::StartsWith(')
+if 'base/strings/string_util.h' not in text:
+    lines = text.split('\n')
+    last = max(i for i, line in enumerate(lines) if line.startswith('#include '))
+    lines.insert(last + 1, '#include "base/strings/string_util.h"')
+    text = '\n'.join(lines)
+open(path, 'w', encoding='utf-8').write(text)
+print('    patched crypto/unexportable_key_software_unsecure.cc')
+PY
+
 log "done"
