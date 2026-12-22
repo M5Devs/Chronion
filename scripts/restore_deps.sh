@@ -367,10 +367,14 @@ fi
 if [ "$VERIFY_ONLY" = 0 ]; then
   while IFS='|' read -r name url dest sentinel; do
     [ -n "$name" ] || continue
-    MISSING_ONLY=1
-    restore_repo "$name" "$url" "$dest" "$sentinel" || warn "$name restore failed"
+    # Overwrite rather than fill: the pruned tree leaves placeholder files in
+    # these checkouts, and a placeholder that shadows a real header is worse
+    # than a missing one.
     MISSING_ONLY=0
-  done <<'SPECS'
+    FORCE_ITEM=1
+    restore_repo "$name" "$url" "$dest" "$sentinel" || warn "$name restore failed"
+    FORCE_ITEM=0
+  done <<'SPECS' 
   quiche|https://quiche.googlesource.com/quiche/+archive/42cbfedd76691c19af012a3d717fca07d7b09cc9.tar.gz|net/third_party/quiche/src|quiche/common/structured_headers.h
   gemmlowp|https://chromium.googlesource.com/external/github.com/google/gemmlowp/+archive/16e8662c34917be0065110bfcd9cc27d30f52fdf.tar.gz|third_party/gemmlowp/src|fixedpoint/fixedpoint.h
   eigen3|https://chromium.googlesource.com/external/gitlab.com/libeigen/eigen/+archive/cd4f989f8f9288ab5aed1643ecb04c7be021021e.tar.gz|third_party/eigen3/src|Eigen/Core

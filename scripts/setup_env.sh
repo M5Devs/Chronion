@@ -139,6 +139,7 @@ if [ "$SKIP_APT" = 0 ]; then
     libdrm-dev libgl-dev libegl-dev libgbm-dev
     libglib2.0-dev libdbus-1-dev
     libx11-dev libxext-dev libxdamage-dev libxcomposite-dev libxrandr-dev
+    libxcb1-dev
     libxtst-dev libxfixes-dev libxi-dev libxrender-dev libxkbcommon-dev
     libxkbcommon-x11-dev
     libcups2-dev libatk1.0-dev libatspi2.0-dev libpango1.0-dev libcairo2-dev

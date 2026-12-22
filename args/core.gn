@@ -60,3 +60,6 @@ enable_perfetto_re2 = false
 # NOTE: `enable_js_protobuf` is not a declared build arg in the M143
 # (143.0.7499.0) tree, so setting it would fail `gn gen` with
 # "Build argument has no effect". Leave it out.
+
+# ANGLE's WebGPU backend compiles against Dawn even when Dawn is not built.
+angle_enable_wgpu = false

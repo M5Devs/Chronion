@@ -107,6 +107,21 @@ jobs:
               "$CHRONION_SRC" || true
           done
 
+      - name: Verify restored headers
+        run: |
+          cd "$CHRONION_SRC"
+          for f in \
+            net/third_party/quiche/src/quiche/common/platform/api/quiche_export.h \
+            third_party/webrtc/api/units/time_delta.h \
+            third_party/spirv-headers/src/include/spirv/unified1/spirv.hpp \
+            third_party/dawn/include/webgpu/webgpu.h; do
+            if [ -s "$f" ]; then
+              echo "ok      $f ($(wc -c < "$f") bytes)"
+            else
+              echo "MISSING $f"
+            fi
+          done
+
       - name: Build ${{ env.CHRONION_LAYER }}
         # Keep going on blink so the artifact upload still has a manifest of
         # whatever compiled before the blocked target.
