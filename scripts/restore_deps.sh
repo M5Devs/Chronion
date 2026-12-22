@@ -58,6 +58,7 @@
 # item: search-engines-data
 # item: blink-idl
 # item: blink-idl-gaps
+# item: tflite-schema
 
 set -euo pipefail
 
@@ -306,6 +307,22 @@ for idl_dir in core modules; do
     FORCE_ITEM=0
   fi
 done
+
+# //third_party/tflite is pruned; blink's TFLite schema codegen needs the flatbuffer
+# definitions and the checked-in generated headers.
+if selected tflite-schema \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  tflite_archive="https://chromium.googlesource.com/external/github.com/tensorflow/tensorflow/+archive/cbeeef926f2460ca7f00996fa50a0aa4d8c889cb"
+  restore_repo tflite-mlir-schema \
+    "$tflite_archive/tensorflow/compiler/mlir/lite/schema.tar.gz" \
+    third_party/tflite/src/tensorflow/compiler/mlir/lite/schema schema.fbs
+  FORCE_ITEM=1
+  restore_repo tflite-lite-schema \
+    "$tflite_archive/tensorflow/lite/schema.tar.gz" \
+    third_party/tflite/src/tensorflow/lite/schema schema_generated.h
+  FORCE_ITEM=0
+fi
 
 # The archive's Chromium revision is newer than the restore tag, so some IDL
 # files the tree's own gni lists name are absent from both the checkout and the
