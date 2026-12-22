@@ -247,8 +247,11 @@ for line in text.splitlines():
         if token.startswith('$'):
             continue
         inputs.add(token)
-# Ninja paths are relative to the output directory.
+# Ninja paths are relative to the output directory; `./x` and `x` name the
+# same target, so normalise before comparing against the output set.
 os.chdir(out)
+inputs = {os.path.normpath(p) for p in inputs}
+outputs = {os.path.normpath(p) for p in outputs}
 missing = sorted(p for p in inputs - outputs if not os.path.exists(p))
 print('    graph inputs: %d missing' % len(missing))
 for path in missing[:200]:
