@@ -59,6 +59,7 @@
 # item: blink-idl
 # item: blink-idl-gaps
 # item: tflite-schema
+# item: xla-tsl-protos
 
 set -euo pipefail
 
@@ -323,6 +324,28 @@ if selected tflite-schema \
     "$tflite_archive/tensorflow/lite.tar.gz" \
     third_party/tflite/src/tensorflow/lite schema/schema_generated.h
   FORCE_ITEM=0
+fi
+
+# tensorflow/third_party/xla is a git submodule, so the tflite checkout has no
+# xla protos, but the tflite proto targets import them.
+if selected xla-tsl-protos \
+   && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
+        || [ "$CHRONION_LAYER" = all ]; }; then
+  xla_dest="$SRC/third_party/tflite/src/third_party/xla/xla/tsl/protobuf"
+  if [ -e "$xla_dest/coordination_config.proto" ]; then
+    info "present  xla-tsl-protos"
+    PRESENT=$((PRESENT + 1))
+  else
+    mkdir -p "$xla_dest"
+    for proto in bfc_memory_map coordination_config coordination_service \
+                 distributed_runtime_payloads dnn error_codes histogram \
+                 rpc_options status test_log; do
+      download "https://raw.githubusercontent.com/openxla/xla/main/xla/tsl/protobuf/$proto.proto" \
+        "$xla_dest/$proto.proto"
+    done
+    info "restored xla-tsl-protos -> third_party/tflite/src/third_party/xla/xla/tsl/protobuf"
+    RESTORED=$((RESTORED + 1))
+  fi
 fi
 
 # The archive's Chromium revision is newer than the restore tag, so some IDL
