@@ -235,7 +235,17 @@ restore_repo() {
     die "$item: response is not a gzip tarball (bad revision or URL?)"
   fi
   mkdir -p "$dest_abs"
-  if [ "${MISSING_ONLY:-0}" = 1 ]; then
+  if [ "${OVERWRITE_SOURCES:-0}" = 1 ]; then
+    # Replace the checkout's sources, headers and data with the archive's, but
+    # keep the tree's BUILD.gn files: Chromium patches those to fit its own
+    # build, and upstream's copy references variables it never defines.
+    mkdir -p "$tmp/tree"
+    tar -xzf "$tmp/archive.tar.gz" -C "$tmp/tree" "$@"
+    ( cd "$tmp/tree" && find . -name BUILD.gn -type f | while IFS= read -r f; do
+        if [ -e "$dest_abs/$f" ]; then rm -f "$tmp/tree/$f"; fi
+      done )
+    cp -rf "$tmp/tree/." "$dest_abs/"
+  elif [ "${MISSING_ONLY:-0}" = 1 ]; then
     # The checkout is often newer than the archive, so only fill the gaps and
     # never replace a file the tree already has.
     mkdir -p "$tmp/tree"
@@ -367,13 +377,13 @@ fi
 if [ "$VERIFY_ONLY" = 0 ]; then
   while IFS='|' read -r name url dest sentinel; do
     [ -n "$name" ] || continue
-    # Overwrite rather than fill: the pruned tree leaves placeholder files in
-    # these checkouts, and a placeholder that shadows a real header is worse
-    # than a missing one.
-    MISSING_ONLY=0
+    # A pruned file the tree keeps as a placeholder is never reported missing
+    # by the graph check, so the archive's copy has to replace it.
+    OVERWRITE_SOURCES=1
     FORCE_ITEM=1
     restore_repo "$name" "$url" "$dest" "$sentinel" || warn "$name restore failed"
     FORCE_ITEM=0
+    OVERWRITE_SOURCES=0
   done <<'SPECS' 
   quiche|https://quiche.googlesource.com/quiche/+archive/42cbfedd76691c19af012a3d717fca07d7b09cc9.tar.gz|net/third_party/quiche/src|quiche/common/structured_headers.h
   gemmlowp|https://chromium.googlesource.com/external/github.com/google/gemmlowp/+archive/16e8662c34917be0065110bfcd9cc27d30f52fdf.tar.gz|third_party/gemmlowp/src|fixedpoint/fixedpoint.h
