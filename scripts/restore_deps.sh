@@ -317,10 +317,11 @@ if selected tflite-schema \
   restore_repo tflite-mlir-schema \
     "$tflite_archive/tensorflow/compiler/mlir/lite/schema.tar.gz" \
     third_party/tflite/src/tensorflow/compiler/mlir/lite/schema schema.fbs
+  # 23 MiB, and the lite targets pull sources from across the tree.
   FORCE_ITEM=1
-  restore_repo tflite-lite-schema \
-    "$tflite_archive/tensorflow/lite/schema.tar.gz" \
-    third_party/tflite/src/tensorflow/lite/schema schema_generated.h
+  restore_repo tflite-lite \
+    "$tflite_archive/tensorflow/lite.tar.gz" \
+    third_party/tflite/src/tensorflow/lite schema/schema_generated.h
   FORCE_ITEM=0
 fi
 
