@@ -272,6 +272,7 @@ patch('build/config/compiler/BUILD.gn',
   # include_dirs those targets would normally export.
   include_dirs = [
     "//net/third_party/quiche/src",
+    "//net/third_party/quiche/src/quiche/common/platform/default",
     "//third_party/dawn/include",
     "//third_party/spirv-headers/src/include",
     "//third_party/webrtc",
@@ -279,7 +280,7 @@ patch('build/config/compiler/BUILD.gn',
   asmflags = []
   cflags = []
 ''',
-      '"//net/third_party/quiche/src",')
+      '"quiche/common/platform/default",')
 PY
 
 # ---------------------------------------------------------------------------

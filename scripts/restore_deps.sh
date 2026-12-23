@@ -393,6 +393,9 @@ if [ "$VERIFY_ONLY" = 0 ]; then
   spirv-headers|https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Headers/+archive/6bb105b6c4b3a246e1e6bb96366fe14c6dbfde83.tar.gz|third_party/spirv-headers/src|include/spirv/unified1/spirv.hpp
   webrtc|https://webrtc.googlesource.com/src/+archive/1dfd30cf31a029cd127674a11e65c54c07afaf5d.tar.gz|third_party/webrtc|rtc_base/system/rtc_export.h
   dawn|https://dawn.googlesource.com/dawn/+archive/0368e499eb97e4f6ac070749761e9949981259f5.tar.gz|third_party/dawn|include/webgpu/webgpu.h
+  spirv-tools|https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Tools/+archive/05b0ab1253db43c3ea29efd593f3f13dfa621ab1.tar.gz|third_party/spirv-tools/src|include/spirv-tools/libspirv.hpp
+  vulkan-memory-allocator|https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/+archive/cb0597213b0fcb999caa9ed08c2f88dc45eb7d50.tar.gz|third_party/vulkan_memory_allocator|include/vk_mem_alloc.h
+  libphonenumber|https://chromium.googlesource.com/external/libphonenumber/+archive/9d46308f313f2bf8dbce1dfd4f364633ca869ca7.tar.gz|third_party/libphonenumber/dist|phonenumbers/phonenumberutil.h
 SPECS
 fi
 
