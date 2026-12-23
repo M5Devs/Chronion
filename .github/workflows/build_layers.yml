@@ -107,7 +107,7 @@ jobs:
         # missing and restore those DEPS checkouts in one pass.
         if: env.CHRONION_LAYER == 'blink'
         run: |
-          for round in 1 2; do
+          for round in 1 2 3 4; do
             bash scripts/build_layer.sh "$CHRONION_LAYER" --check-inputs \
               2>&1 | tee /tmp/inputs.log
             grep -o 'missing-input: .*' /tmp/inputs.log \

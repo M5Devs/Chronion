@@ -266,6 +266,11 @@ patch('build/config/compiler/BUILD.gn',
       '''config("compiler") {
   asmflags = []
   cflags = []
+  cflags_c = []
+  cflags_cc = []
+  cflags_objc = []
+  cflags_objcc = []
+  defines = []
 ''',
       '''config("compiler") {
   # Chronion: the pruned tree stubs some libraries' BUILD.gn, which drops the
@@ -279,6 +284,15 @@ patch('build/config/compiler/BUILD.gn',
   ]
   asmflags = []
   cflags = []
+  cflags_c = []
+  cflags_cc = []
+  cflags_objc = []
+  cflags_objcc = []
+  # Chronion: rtc_base/system/arch.h is a stub, so state the host's byte order.
+  defines = [
+    "WEBRTC_ARCH_X86_FAMILY=1",
+    "WEBRTC_LITTLE_ENDIAN=1",
+  ]
 ''',
       '"quiche/common/platform/default",')
 PY

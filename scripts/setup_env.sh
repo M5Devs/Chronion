@@ -131,7 +131,7 @@ if [ "$SKIP_APT" = 0 ]; then
   # Every library a BUILD.gn probes with pkg-config, plus the build tools.
   # Missing names are tolerated: Debian snapshots move packages around.
   PACKAGES=(
-    pkgconf pkg-config ninja-build git curl ca-certificates xz-utils unzip file
+    pkgconf pkg-config ninja-build gperf git curl ca-certificates xz-utils unzip file
     python3 python3-dev
     # TLS / net
     libnss3-dev libnspr4-dev libcurl4-openssl-dev
@@ -214,6 +214,29 @@ if [ "$SKIP_GN" = 0 ]; then
     cipd_install "$GN_PACKAGE" "$GN_REVISION" "$TOOLS/gn"
     [ -x "$GN_BIN" ] || die "gn did not install to $GN_BIN"
     info "installed gn $("$GN_BIN" --version)"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 3. gperf (a CIPD placeholder in the pruned tree)
+# ---------------------------------------------------------------------------
+GPERF_BIN="$SRC/third_party/gperf/cipd/bin/gperf"
+if [ -d "$SRC" ]; then
+  log "installing gperf"
+  clear_placeholder "$GPERF_BIN"
+  mkdir -p "$(dirname "$GPERF_BIN")"
+  if [ ! -x "$GPERF_BIN" ]; then
+    cipd_install "gperf" "latest" "$SRC/third_party/gperf/cipd" \
+      || warn "gperf CIPD install failed"
+  fi
+  if [ -x "$GPERF_BIN" ]; then
+    chmod +x "$GPERF_BIN"
+    info "installed gperf"
+  elif command -v gperf >/dev/null 2>&1; then
+    ln -sf "$(command -v gperf)" "$GPERF_BIN"
+    info "linked host gperf"
+  else
+    warn "no gperf available; blink CSS codegen will fail"
   fi
 fi
 
