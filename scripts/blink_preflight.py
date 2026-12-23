@@ -97,13 +97,23 @@ def graph_inputs(out_dir, targets, report):
     return inputs
 
 
+def is_source(rel):
+    """True for inputs outside the output dir; everything else is generated."""
+    return rel.startswith('../') or rel.startswith('..\\')
+
+
 def check_inputs(out_dir, inputs, report):
+    sources = [rel for rel in inputs if is_source(rel)]
+    generated = len(inputs) - len(sources)
     missing = []
-    for rel in inputs:
-        path = rel if os.path.isabs(rel) else os.path.join(out_dir, rel)
+    for rel in sources:
+        path = os.path.normpath(os.path.join(out_dir, rel))
         if not os.path.exists(path):
             missing.append(os.path.normpath(rel))
-    report.add('  inputs checked: %d, missing: %d' % (len(inputs), len(missing)))
+    report.add('  inputs: %d (%d source, %d generated/expected absent before a '
+               'build)' % (len(inputs), len(sources), generated))
+    report.add('  source inputs checked: %d, missing: %d'
+               % (len(sources), len(missing)))
     if not missing:
         return []
     buckets = collections.defaultdict(list)
@@ -118,6 +128,16 @@ def check_inputs(out_dir, inputs, report):
         if len(rows) > 15:
             report.add('      ... %d more' % (len(rows) - 15))
     return missing
+
+
+def is_binary(path):
+    """True for ELF files and scripts: the only things that need +x."""
+    try:
+        with open(path, 'rb') as handle:
+            head = handle.read(4)
+    except OSError:
+        return False
+    return head == b'\x7fELF' or head[:2] == b'#!'
 
 
 def check_tool_bits(src, report):
@@ -138,7 +158,9 @@ def check_tool_bits(src, report):
         for directory in directories:
             for entry in sorted(os.listdir(directory)):
                 full = os.path.join(directory, entry)
-                if os.path.isfile(full) and not os.access(full, os.X_OK):
+                if not os.path.isfile(full) or os.access(full, os.X_OK):
+                    continue
+                if '/cipd/bin/' in full or is_binary(full):
                     problems.append(os.path.relpath(full, src))
     report.add('  executable bits checked, problems: %d' % len(problems))
     for rel in problems[:25]:
@@ -260,7 +282,8 @@ def main(argv=None):
     inputs = graph_inputs(out_dir, targets, report)
     missing = check_inputs(out_dir, inputs, report) if inputs else []
     tools = check_tool_bits(src, report)
-    non_core = check_non_core(inputs, report) if inputs else []
+    non_core = check_non_core([rel for rel in inputs if is_source(rel)],
+                             report) if inputs else []
     errors = check_dry_run(out_dir, targets, args.jobs, report)
     check_webrtc(out_dir, src, report)
     action_plan(missing, tools, non_core, errors, report)
