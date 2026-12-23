@@ -34,6 +34,12 @@ on:
           - skia
           - v8
           - blink
+          - blink-preflight
+      check_headers:
+        description: 'blink-preflight: also compile net_address_utils.o'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -200,3 +206,86 @@ jobs:
     env:
       CHRONION_LAYER: blink
     steps: *layer_steps
+
+  blink-preflight:
+    name: blink-preflight
+    if: ${{ inputs.layer == 'blink-preflight' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CHRONION_LAYER: blink
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo apt-get clean
+
+      - name: Checkout Chronion
+        uses: actions/checkout@v4
+
+      # Same pipeline as a real layer build, but it stops after gn gen: the
+      # preflight reads the graph instead of compiling it.
+      - name: Fetch pruned Chromium core
+        run: bash scripts/fetch_source.sh
+
+      - name: Host deps + pinned toolchain
+        run: bash scripts/setup_env.sh
+
+      - name: Restore pruned dependencies
+        run: bash scripts/restore_deps.sh
+
+      - name: Apply Chronion patches
+        run: bash scripts/apply_patches.sh
+
+      - name: Configure and generate
+        run: |
+          cd "$CHRONION_SRC"
+          mkdir -p out/core
+          cp "$GITHUB_WORKSPACE/args/core.gn" out/core/args.gn
+          buildtools/linux64/gn gen out/core
+
+      - name: Fill remaining graph gaps
+        run: |
+          for round in 1 2 3 4; do
+            bash scripts/build_layer.sh "$CHRONION_LAYER" --check-inputs \
+              2>&1 | tee /tmp/inputs.log
+            grep -o 'missing-input: .*' /tmp/inputs.log \
+              | sed 's/^missing-input: //' > /tmp/missing.txt || true
+            echo "round $round: $(wc -l < /tmp/missing.txt) missing"
+            [ -s /tmp/missing.txt ] || break
+            CHRONION_MISSING_LIST=/tmp/missing.txt bash scripts/restore_deps.sh \
+              || true
+            python3 scripts/stub_missing_protos.py /tmp/missing.txt \
+              "$CHRONION_SRC" || true
+          done
+
+      - name: Regenerate after restores
+        run: |
+          cd "$CHRONION_SRC"
+          buildtools/linux64/gn gen out/core
+
+      - name: Preflight report
+        run: |
+          cd "$CHRONION_SRC"
+          python3 "$GITHUB_WORKSPACE/scripts/blink_preflight.py" \
+            --src "$CHRONION_SRC" --out out/core --jobs "$NINJA_JOBS"
+
+      - name: Header smoke compile (optional)
+        # Minutes, not hours: one object that pulls the webrtc headers in.
+        if: ${{ inputs.check_headers }}
+        run: |
+          cd "$CHRONION_SRC"
+          obj="$(ninja -C out/core -t targets all 2>/dev/null \
+                 | grep -m1 -E '(^|/)net_address_utils\.o:' | cut -d: -f1)"
+          echo "compiling: ${obj:-<not in graph>}"
+          [ -n "$obj" ] && timeout 600 ninja -C out/core "$obj" || true
+
+      - name: Upload preflight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blink-preflight-report
+          path: /tmp/blink_preflight_report.txt
+          if-no-files-found: warn
+          retention-days: 14
