@@ -6,6 +6,8 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    env:
+      CHRONION_SRC: ${{ github.workspace }}/src
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pruned Chromium core
@@ -13,6 +15,7 @@ jobs:
       - name: Report tree identity
         run: |
           cd "$CHRONION_SRC"
+          du -sh . || true
           echo "--- chrome/VERSION"
           cat chrome/VERSION 2>&1 || true
           echo "--- build/util/LASTCHANGE"
