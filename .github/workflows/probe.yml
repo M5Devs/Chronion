@@ -1,0 +1,29 @@
+name: probe-tree
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pruned Chromium core
+        run: bash scripts/fetch_source.sh
+      - name: Report tree identity
+        run: |
+          cd "$CHRONION_SRC"
+          echo "--- chrome/VERSION"
+          cat chrome/VERSION 2>&1 || true
+          echo "--- build/util/LASTCHANGE"
+          cat build/util/LASTCHANGE 2>/dev/null || echo "absent"
+          echo "--- DEPS revisions"
+          grep -nE "'(quiche|webrtc|spirv_tools|libphonenumber|boringssl|dawn)[^']*'" DEPS \
+            | head -20
+          echo "--- quiche api markers"
+          grep -rn "PathValidationFailure" net/third_party/quiche/src/quiche/quic/core/quic_types.h 2>/dev/null | head -3
+          grep -rn "class ItemView\|struct ItemView" net/third_party/quiche/src/quiche/common/structured_headers.h 2>/dev/null | head -3
+          echo "--- new-in-144 files"
+          for f in base/byte_count.h third_party/libphonenumber/src/cpp/src/phonenumbers/phonenumberutil.h; do
+            if [ -s "$f" ]; then echo "ok      $f"; else echo "MISSING $f"; fi
+          done
