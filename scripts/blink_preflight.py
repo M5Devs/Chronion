@@ -170,10 +170,20 @@ def check_tool_bits(src, report):
     return problems
 
 
+def tree_path(rel):
+    """Strip the out-dir hop so inputs compare as tree-relative paths."""
+    parts = [part for part in rel.replace('\\', '/').split('/')
+             if part not in ('..', '.', '')]
+    return '/'.join(parts)
+
+
 def check_non_core(inputs, report):
+    relative = [tree_path(rel) for rel in inputs]
     counts = []
     for prefix in NON_CORE:
-        hits = [rel for rel in inputs if prefix in rel]
+        anchor = prefix.rstrip('/')
+        hits = [rel for rel in relative
+                if rel == anchor or rel.startswith(anchor + '/')]
         counts.append((prefix, len(hits), hits[:4]))
     report.add('  non-core areas referenced by the blink closure:')
     found = False
