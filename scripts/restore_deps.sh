@@ -401,15 +401,25 @@ def archive(url, rev):
     return ''
 
 
-for match in re.finditer(r"^\s*'src/([^']+)':\s*(.+?)(?=\n\s*'src/|\n\s*})", text, re.M | re.S):
-    path, expr = match.group(1).rstrip('/'), match.group(2)
+# Entries are either a single expression or a dict with 'url'/'condition';
+# splitting on the entry indentation bounds each one exactly.
+for block in re.split(r"\n  (?='src/)", text):
+    match = re.match(r"'src/([^']+)':\s*", block)
+    if not match:
+        continue
+    path, expr = match.group(1).rstrip('/'), block[match.end():]
     parts = []
     for token in re.finditer(r"Var\('([^']+)'\)|'([^']*)'", expr):
         parts.append(variables.get(token.group(1), '') if token.group(1) else token.group(2))
-    url, _, rev = ''.join(parts).partition('@')
-    url, rev = url.strip(), rev.strip()
-    if not url.startswith('http') or not re.fullmatch(r'[0-9a-f]{40}', rev):
+    joined = ''.join(parts)
+    # A dict entry's expression starts with its 'url' key name.
+    start = joined.find('http')
+    url, _, rev = (joined[start:] if start > 0 else joined).partition('@')
+    url = url.strip()
+    found = re.search(r'\b([0-9a-f]{40})\b', rev)
+    if not url.startswith('http') or not found:
         continue
+    rev = found.group(1)
     resolved = archive(url, rev)
     if resolved:
         print('%s\t%s' % (path, resolved))

@@ -155,6 +155,9 @@ if [ "$SKIP_APT" = 0 ]; then
     libwoff-dev libpcre2-dev libusb-1.0-0-dev libmtdev-dev libevdev-dev
     libinput-dev libgraphite2-dev libicu-dev libharfbuzz-dev
     libepoxy-dev libgraphene-1.0-dev libffi-dev libssl-dev
+    # ANGLE's Vulkan XCB and Wayland display backends
+    libxcb1-dev libx11-xcb-dev libxcb-shm0-dev libxkbcommon-dev
+    libwayland-bin
   )
 
   as_root apt-get update -qq || warn "apt-get update failed; continuing"

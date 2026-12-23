@@ -301,8 +301,13 @@ patch('build/config/compiler/BUILD.gn',
 ''',
       '''config("compiler") {
   # Chronion: the pruned tree stubs some libraries' BUILD.gn, which drops the
-  # include_dirs those targets would normally export.
-  include_dirs = [ "//third_party/webrtc" ]
+  # include_dirs those targets would normally export; ANGLE compiles
+  # <spirv/unified1/spirv.hpp> and dawn headers through these roots.
+  include_dirs = [
+    "//third_party/webrtc",
+    "//third_party/spirv-headers/src/include",
+    "//third_party/dawn/include",
+  ]
   asmflags = []
   cflags = []
   cflags_c = []
@@ -310,7 +315,7 @@ patch('build/config/compiler/BUILD.gn',
   cflags_objc = []
   cflags_objcc = []
 ''',
-      'include_dirs = [ "//third_party/webrtc" ]')
+      '"//third_party/dawn/include",')
 
 # rtc_base/system/arch.h comes from the restored checkout, but the tree's own
 # stub of it is used when the checkout is absent, so state the host's byte
