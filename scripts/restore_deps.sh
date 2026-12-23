@@ -375,13 +375,71 @@ fi
 # Headers the preprocessor opens but the ninja graph never lists, so the
 # missing-input check cannot see them. Revisions come from DEPS.
 if [ "$VERIFY_ONLY" = 0 ]; then
+  # archive URL per DEPS path, resolved from the tree's own DEPS
+  DEPS_MAP="$(mktemp)"
+  python3 - "$SRC" <<'PY' > "$DEPS_MAP"
+import os
+import re
+import sys
+
+src = sys.argv[1]
+deps = os.path.join(src, 'DEPS')
+text = open(deps, encoding='utf-8', errors='ignore').read() if os.path.exists(deps) else ''
+variables = dict(re.findall(r"^\s*'([A-Za-z0-9_]+)':\s*'([^']*)',?\s*$", text, re.M))
+variables.setdefault('chromium_git', 'https://chromium.googlesource.com')
+variables.setdefault('chromium_url', 'https://chromium.googlesource.com')
+
+
+def archive(url, rev):
+    if url.endswith('.git'):
+        url = url[:-4]
+    if '.googlesource.com' in url:
+        return '%s/+archive/%s.tar.gz' % (url, rev)
+    match = re.match(r'https://github\.com/([^/]+/[^/]+?)(?:\.git)?$', url)
+    if match:
+        return 'https://github.com/%s/archive/%s.tar.gz' % (match.group(1), rev)
+    return ''
+
+
+for match in re.finditer(r"^\s*'src/([^']+)':\s*(.+?)(?=\n\s*'src/|\n\s*})", text, re.M | re.S):
+    path, expr = match.group(1).rstrip('/'), match.group(2)
+    parts = []
+    for token in re.finditer(r"Var\('([^']+)'\)|'([^']*)'", expr):
+        parts.append(variables.get(token.group(1), '') if token.group(1) else token.group(2))
+    url, _, rev = ''.join(parts).partition('@')
+    url, rev = url.strip(), rev.strip()
+    if not url.startswith('http') or not re.fullmatch(r'[0-9a-f]{40}', rev):
+        continue
+    resolved = archive(url, rev)
+    if resolved:
+        print('%s\t%s' % (path, resolved))
+PY
+
+  deps_archive_url() {
+    [ -s "$DEPS_MAP" ] || return 0
+    awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "$DEPS_MAP"
+  }
+
   while IFS='|' read -r name url dest sentinel; do
     [ -n "$name" ] || continue
     # A pruned file the tree keeps as a placeholder is never reported missing
     # by the graph check, so the archive's copy has to replace it.
     OVERWRITE_SOURCES=1
     FORCE_ITEM=1
-    restore_repo "$name" "$url" "$dest" "$sentinel" || warn "$name restore failed"
+    # The tree's own DEPS is authoritative: the pruned archive is a fork whose
+    # dependency revisions differ from the public tag's, and a checkout from
+    # the wrong revision compiles against a mismatched API.
+    pinned="$(deps_archive_url "$dest")"
+    if [ -n "$pinned" ] && [ "$pinned" != "$url" ]; then
+      info "pinned   $name -> ${pinned##*/+archive/}"
+      if ! restore_repo "$name" "$pinned" "$dest" "$sentinel"; then
+        warn "$name: the DEPS revision did not download; trying the fallback"
+        restore_repo "$name" "$url" "$dest" "$sentinel" \
+          || warn "$name restore failed"
+      fi
+    else
+      restore_repo "$name" "$url" "$dest" "$sentinel" || warn "$name restore failed"
+    fi
     FORCE_ITEM=0
     OVERWRITE_SOURCES=0
   done <<'SPECS' 

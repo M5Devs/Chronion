@@ -297,6 +297,21 @@ PY
   fi
 fi
 
+# Compile one cheap, representative object first: a broken third-party header
+# then costs seconds instead of the whole layer.
+if [ "$LAYER" = blink ]; then
+  SMOKE="$(ninja -C "$OUT" -t targets all 2>/dev/null \
+           | grep -m1 -E '(^|/)net_address_utils\.o:' | cut -d: -f1 || true)"
+  if [ -n "$SMOKE" ]; then
+    log "smoke compile: $SMOKE"
+    if ! ninja "${NINJA_ARGS[@]}" "$SMOKE"; then
+      die "smoke compile failed; not starting the full $LAYER build"
+    fi
+  else
+    warn "net_address_utils.o not in the graph; skipping smoke compile"
+  fi
+fi
+
 log "ninja $LAYER: $TARGETS"
 START="$(date +%s)"
 set +e

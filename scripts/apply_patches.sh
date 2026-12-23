@@ -49,6 +49,10 @@ log "applying source and GN text patches"
 
 export CHRONION_SRC="$SRC" CHRONION_DRY_RUN="$DRY_RUN"
 
+# CIPD binaries land without their executable bit often enough to be worth a
+# sweep; gperf is invoked directly by blink's CSS generators.
+find "$SRC/third_party" -path '*/cipd/bin/*' -type f -exec chmod +x {} + 2>/dev/null || true
+
 python3 - <<'PY'
 import os
 import sys
