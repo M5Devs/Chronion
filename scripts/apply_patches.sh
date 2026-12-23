@@ -322,13 +322,17 @@ patch('build/config/compiler/BUILD.gn',
 ''',
       '''  rustflags = []
   ldflags = []
-  # Chronion: rtc_base/system/arch.h is stubbed, so name the host's byte order.
+  # Chronion: rtc_base/system/arch.h is stubbed, so name the host platform and
+  # byte order here; rtc_base headers branch on all of them.
   defines = [
+    "WEBRTC_POSIX=1",
+    "WEBRTC_LINUX=1",
     "WEBRTC_ARCH_X86_FAMILY=1",
+    "WEBRTC_ARCH_LITTLE_ENDIAN=1",
     "WEBRTC_LITTLE_ENDIAN=1",
   ]
 ''',
-      '"WEBRTC_LITTLE_ENDIAN=1",')
+      '"WEBRTC_LINUX=1",')
 
 # --- quiche's real BUILD.gn depends on a couple of net targets, and net is
 # stubbed, so declare the missing ones instead of restoring all of net.
