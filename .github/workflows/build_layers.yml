@@ -77,6 +77,21 @@ jobs:
       - name: Restore pruned dependencies
         run: bash scripts/restore_deps.sh
 
+      - name: Dump pruned-tree details
+        run: |
+          cd "$CHRONION_SRC"
+          echo "--- libphonenumber layout"
+          ls third_party/libphonenumber
+          grep -n "action(\|metadata_bytes\|script\|outputs" \
+            third_party/libphonenumber/BUILD.gn | head -20
+          echo "--- dawn include"
+          ls third_party/dawn/include/dawn 2>&1 | head -10
+          echo "--- pruned headers"
+          for f in third_party/vulkan_memory_allocator/include/vk_mem_alloc.h \
+                   third_party/spirv-tools/src/include/spirv-tools/libspirv.hpp; do
+            if [ -s "$f" ]; then echo "ok      $f"; else echo "MISSING $f"; fi
+          done
+
       - name: Apply Chronion patches
         run: bash scripts/apply_patches.sh
 

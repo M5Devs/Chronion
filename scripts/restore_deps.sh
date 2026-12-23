@@ -395,7 +395,7 @@ if [ "$VERIFY_ONLY" = 0 ]; then
   dawn|https://dawn.googlesource.com/dawn/+archive/0368e499eb97e4f6ac070749761e9949981259f5.tar.gz|third_party/dawn|include/webgpu/webgpu.h
   spirv-tools|https://chromium.googlesource.com/external/github.com/KhronosGroup/SPIRV-Tools/+archive/05b0ab1253db43c3ea29efd593f3f13dfa621ab1.tar.gz|third_party/spirv-tools/src|include/spirv-tools/libspirv.hpp
   vulkan-memory-allocator|https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/+archive/cb0597213b0fcb999caa9ed08c2f88dc45eb7d50.tar.gz|third_party/vulkan_memory_allocator|include/vk_mem_alloc.h
-  libphonenumber|https://chromium.googlesource.com/external/libphonenumber/+archive/9d46308f313f2bf8dbce1dfd4f364633ca869ca7.tar.gz|third_party/libphonenumber/dist|phonenumbers/phonenumberutil.h
+  libphonenumber|https://chromium.googlesource.com/external/libphonenumber/+archive/9d46308f313f2bf8dbce1dfd4f364633ca869ca7.tar.gz|third_party/libphonenumber/src|cpp/src/phonenumbers/phonenumberutil.h
 SPECS
 fi
 
