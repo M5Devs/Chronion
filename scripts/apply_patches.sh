@@ -298,31 +298,37 @@ patch('build/config/compiler/BUILD.gn',
   cflags_cc = []
   cflags_objc = []
   cflags_objcc = []
-  defines = []
 ''',
       '''config("compiler") {
   # Chronion: the pruned tree stubs some libraries' BUILD.gn, which drops the
   # include_dirs those targets would normally export.
-  include_dirs = [
-    "//net/third_party/quiche/src",
-    "//net/third_party/quiche/src/quiche/common/platform/default",
-    "//third_party/dawn/include",
-    "//third_party/spirv-headers/src/include",
-    "//third_party/webrtc",
-  ]
+  include_dirs = [ "//third_party/webrtc" ]
   asmflags = []
   cflags = []
   cflags_c = []
   cflags_cc = []
   cflags_objc = []
   cflags_objcc = []
-  # Chronion: rtc_base/system/arch.h is a stub, so state the host's byte order.
+''',
+      'include_dirs = [ "//third_party/webrtc" ]')
+
+# rtc_base/system/arch.h comes from the restored checkout, but the tree's own
+# stub of it is used when the checkout is absent, so state the host's byte
+# order explicitly as well.
+patch('build/config/compiler/BUILD.gn',
+      '''  rustflags = []
+  ldflags = []
+  defines = []
+''',
+      '''  rustflags = []
+  ldflags = []
+  # Chronion: rtc_base/system/arch.h is stubbed, so name the host's byte order.
   defines = [
     "WEBRTC_ARCH_X86_FAMILY=1",
     "WEBRTC_LITTLE_ENDIAN=1",
   ]
 ''',
-      '"quiche/common/platform/default",')
+      '"WEBRTC_LITTLE_ENDIAN=1",')
 
 # --- quiche's real BUILD.gn depends on a couple of net targets, and net is
 # stubbed, so declare the missing ones instead of restoring all of net.
