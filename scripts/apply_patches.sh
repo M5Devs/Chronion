@@ -90,6 +90,30 @@ def patch(rel, old, new, marker):
     print('    patched  %s' % rel)
 
 
+def append(rel, text, marker):
+    """Append `text` to `rel` once, skipping when `marker` is present."""
+    global applied, skipped
+    path = os.path.join(SRC, rel)
+    if not os.path.exists(path):
+        failed.append('%s: file is missing' % rel)
+        print('    MISSING  %s' % rel)
+        return
+    with open(path, encoding='utf-8', errors='surrogateescape') as handle:
+        current = handle.read()
+    if marker in current:
+        skipped += 1
+        print('    skip     %s' % rel)
+        return
+    if DRY_RUN:
+        applied += 1
+        print('    would    %s' % rel)
+        return
+    with open(path, 'a', encoding='utf-8', errors='surrogateescape') as handle:
+        handle.write(text)
+    applied += 1
+    print('    patched  %s' % rel)
+
+
 # --- GN: two `///` import typos (three slashes where one root marker belongs).
 patch('third_party/libFuzzer/BUILD.gn',
       'import("///build/config/sanitizers/sanitizers.gni")',
@@ -295,6 +319,16 @@ patch('build/config/compiler/BUILD.gn',
   ]
 ''',
       '"quiche/common/platform/default",')
+
+# --- quiche's real BUILD.gn depends on a couple of net targets, and net is
+# stubbed, so declare the missing ones instead of restoring all of net.
+append('net/BUILD.gn',
+       '''
+# Chronion: referenced by //net/third_party/quiche's real BUILD.gn.
+group("net_export_header") {
+}
+''',
+       'group("net_export_header")')
 PY
 
 # ---------------------------------------------------------------------------
@@ -459,6 +493,7 @@ if [ "$DRY_RUN" = 0 ] \
   "$REPO_ROOT/scripts/restore_deps.sh" --dir "$SRC" --mojoms-only \
     || warn "mojom restore pass failed"
 fi
+
 
 
 # --- More libstdc++ 14 gaps. libstdc++'s std::string::const_iterator is a

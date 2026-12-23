@@ -459,7 +459,8 @@ PY
 
   # GN files the pruned tree keeps as placeholder stubs. A stub still lets
   # gn gen succeed, but it defines neither the targets nor the generated
-  # protos the rest of the tree expects from these directories.
+  # protos the rest of the tree expects from these directories. net is left
+  # stubbed on purpose: its real graph lists sources the prune removed.
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     dest="$SRC/$rel"
@@ -479,7 +480,6 @@ PY
     fi
     rm -f "$tmp" "$tmp.b64"
   done <<'GNFILES'
-net/BUILD.gn
 net/third_party/quiche/BUILD.gn
 GNFILES
 
