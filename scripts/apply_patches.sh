@@ -49,9 +49,13 @@ log "applying source and GN text patches"
 
 export CHRONION_SRC="$SRC" CHRONION_DRY_RUN="$DRY_RUN"
 
-# CIPD binaries land without their executable bit often enough to be worth a
-# sweep; gperf is invoked directly by blink's CSS generators.
+# CIPD binaries and Chromium build tools can land without their executable bit
+# often enough to be worth a sweep; gperf and clang-format are invoked directly
+# by Blink generators.
 find "$SRC/third_party" -path '*/cipd/bin/*' -type f -exec chmod +x {} + 2>/dev/null || true
+find "$SRC/buildtools" -type f \
+  \( -name 'clang-format' -o -name 'clang-format-diff.py' -o -name 'cc_bindings_from_rs' -o -name 'rustfmt' \) \
+  -exec chmod u+x {} + 2>/dev/null || true
 
 python3 - <<'PY'
 import os

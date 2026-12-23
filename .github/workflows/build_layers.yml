@@ -142,6 +142,7 @@ jobs:
             net/third_party/quiche/src/quiche/common/platform/api/quiche_export.h \
             third_party/webrtc/api/units/time_delta.h \
             third_party/spirv-headers/src/include/spirv/unified1/spirv.hpp \
+            base/byte_count.h \
             third_party/dawn/include/webgpu/webgpu.h; do
             if [ -s "$f" ]; then
               echo "ok      $f ($(wc -c < "$f") bytes)"

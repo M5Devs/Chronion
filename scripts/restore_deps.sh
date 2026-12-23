@@ -41,6 +41,7 @@
 # item: lss
 # item: llvm-libclang
 # item: code-coverage-maps
+# item: base-headers
 # item: base-test
 # item: histograms-memory
 # item: histograms-sql
@@ -676,9 +677,50 @@ if not missing:
     print('    idl gaps: none')
     raise SystemExit(0)
 
+# The restore tag and main can describe different Web IDL versions.  Loading
+# both is invalid when main adds an enum/dictionary that the tag already
+# declares in another file.  Do not add an upstream replacement that collides
+# with an enum or interface already present in the restored tree.
+ENUM_RE = re.compile(r'(?m)^\s*(?:enum|typedef\s+enum)\s+([A-Za-z_][A-Za-z0-9_]*)\b')
+INTERFACE_RE = re.compile(
+    r'(?m)^\s*(?:callback\s+)?(?:interface\s+(?:mixin\s+)?|dictionary\s+)'
+    r'([A-Za-z_][A-Za-z0-9_]*)\b'
+)
+
+
+def declared_names():
+    names = set()
+    for rel in missing:
+        dest = os.path.join(src, rel)
+        if not os.path.exists(dest):
+            continue
+        try:
+            text = open(dest, 'r', encoding='utf-8', errors='ignore').read()
+        except OSError:
+            continue
+        names.update(ENUM_RE.findall(text))
+        names.update(INTERFACE_RE.findall(text))
+    for root, dirs, files in os.walk(os.path.join(src, 'third_party/blink/renderer')):
+        dirs[:] = [d for d in dirs if d != 'bindings' or root.endswith('third_party/blink/renderer')]
+        for name in files:
+            if not name.endswith('.idl'):
+                continue
+            path = os.path.join(root, name)
+            try:
+                text = open(path, 'r', encoding='utf-8', errors='ignore').read()
+            except OSError:
+                continue
+            names.update(ENUM_RE.findall(text))
+            names.update(INTERFACE_RE.findall(text))
+    return names
+
 
 def fetch(rel):
-    for base in bases:
+    # Prefer the exact restore tag.  Main is only a fallback for files introduced
+    # after the tag and must not replace tag-era declarations.
+    tag_bases = [b for b in bases if '/refs/tags/' in b]
+    main_bases = [b for b in bases if '/refs/heads/' in b]
+    for base in tag_bases + main_bases:
         url = '%s/%s?format=TEXT' % (base, rel)
         for attempt in range(3):
             try:
@@ -698,6 +740,14 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
     for rel, data in zip(missing, pool.map(fetch, missing)):
         if not data:
             failed += 1
+            continue
+        existing = declared_names()
+        text = data.decode('utf-8', 'replace')
+        incoming = set(ENUM_RE.findall(text)) | set(INTERFACE_RE.findall(text))
+        conflicts = sorted(incoming & existing)
+        if conflicts:
+            print('    idl skip: %s conflicts with restored declarations: %s'
+                  % (rel, ', '.join(conflicts)))
             continue
         dest = os.path.join(src, rel)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -873,6 +923,13 @@ fi
 log "restoring plain files from $CHROMIUM_TAG"
 
 RAW_BASE="https://chromium.googlesource.com/chromium/src/+/$CHROMIUM_TAG"
+
+# Blink depends on Chromium's byte-count helpers through
+# //components/optimization_guide.  The pruned core archive omits this base
+# header even though the tagged source tree references it.
+maybe base-headers restore_raw base-byte-count \
+  "$RAW_BASE/base/byte_count.h?format=TEXT" \
+  base/byte_count.h
 
 # //ui/webui/resources/tools/build_webui.gni imports these at gen time; the
 # prune removes the whole tools/code_coverage subtree.

@@ -380,6 +380,15 @@ else
   log "skipping Node/TypeScript/mold (no tree or --skip-node)"
 fi
 
+# Host tool executables may lose their mode in a pruned archive.  Restore it
+# for build tools and CIPD-installed binaries before any GN/Ninja codegen runs.
+if [ -f "$SRC/DEPS" ]; then
+  find "$SRC/buildtools" "$SRC/third_party" -type f \
+    \( -path '*/cipd/bin/*' -o -name 'clang-format' -o -name 'clang-format-diff.py' \
+       -o -name 'cc_bindings_from_rs' -o -name 'rustfmt' \) \
+    -exec chmod u+x {} + 2>/dev/null || true
+fi
+
 log "done"
 info "gn:  $GN_BIN"
 info "next: scripts/restore_deps.sh && scripts/apply_patches.sh"
