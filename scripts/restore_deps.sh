@@ -343,25 +343,57 @@ restore_build_files() {
   # from one revision (its //skia and build/rust are newer than its mojom.gni,
   # for example), so replacing what it kept breaks pairs that currently agree.
   # Only the build files the prune dropped are added.
-  local added="$SRC/.chronion-build-files-added"
-  overlay_build_files --skip-old-files --verbose > "$added"
-  info "added $(grep -c '/BUILD.gn$' "$added" || true) BUILD.gn file(s)"
+  # The snapshot is small enough to land on disk, and tar's --skip-old-files
+  # plus its -T handling are not worth arguing with: the copy is explicit.
+  local work
+  work=$(mktemp -d "$SRC/.chronion-build-files.XXXXXX")
+  curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 \
+       --speed-time 120 --speed-limit 1024 \
+       -o "$work/snapshot.tar.gz" "$BUILD_FILES_URL" \
+    || die "build-files overlay: download failed"
+  tar -xzf "$work/snapshot.tar.gz" -C "$work" --no-same-owner \
+    || die "build-files overlay: extraction failed"
 
-  # A BUILD.gn reads the .gni files next to it, and the prune often dropped the
-  # BUILD.gn while keeping an older features.gni beside it: the added
-  # //chrome/common/BUILD.gn wants chrome_enable_logging_by_default, which only
-  # the snapshot's //chrome/common/features.gni declares. Every directory that
-  # just gained a BUILD.gn therefore takes the snapshot's .gni files too; a
-  # directory whose BUILD.gn the archive kept is left alone.
-  grep '/BUILD.gn$' "$added" | xargs -r -n1 dirname | sort -u \
-    | sed 's#$#/*.gni#' > "$added.dirs"
-  if [ -s "$added.dirs" ]; then
-    info "refreshing $(wc -l < "$added.dirs") directory gni set(s)"
-    overlay_build_files --wildcards -T "$added.dirs"
-  fi
-  rm -f "$added" "$added.dirs"
+  python3 - "$work" "$SRC" <<'PY'
+import os
+import shutil
+import sys
 
+snapshot, tree = sys.argv[1], sys.argv[2]
+added = []
+for dirpath, _, filenames in os.walk(snapshot):
+    for name in filenames:
+        source = os.path.join(dirpath, name)
+        target = os.path.join(tree, os.path.relpath(source, snapshot))
+        if os.path.exists(target):
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(source, target)
+        if name == 'BUILD.gn':
+            added.append(os.path.dirname(os.path.relpath(source, snapshot)))
 
+# A BUILD.gn reads the .gni files beside it, and the prune often dropped the
+# BUILD.gn while keeping a stale features.gni next door: the added
+# //chrome/common/BUILD.gn wants chrome_enable_logging_by_default, which only
+# the snapshot's //chrome/common/features.gni declares. So a directory that
+# just gained a BUILD.gn takes the snapshot's .gni files as well. A directory
+# whose BUILD.gn the archive kept keeps its own, which is what holds //cc and
+# //skia together.
+refreshed = 0
+for directory in sorted(set(added)):
+    source_dir = os.path.join(snapshot, directory)
+    target_dir = os.path.join(tree, directory)
+    for name in os.listdir(source_dir):
+        if not name.endswith('.gni'):
+            continue
+        shutil.copy2(os.path.join(source_dir, name),
+                     os.path.join(target_dir, name))
+        refreshed += 1
+
+print('    added %d BUILD.gn file(s), %d directory gni file(s)'
+      % (len(added), refreshed))
+PY
+  rm -rf "$work"
 
   [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
     || die "build-files overlay left no .gn/build/config/BUILD.gn"

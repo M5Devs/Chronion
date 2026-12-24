@@ -160,11 +160,13 @@ subtrees are empty. Chronion repairs that in four stages.
 3. **Build files** — `chromium_143_build_files.tar.gz` (5.3 MB) from
    `M5-Dev/chronion-artifacts` fills the build files the prune dropped. It
    carries `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`,
-   `build_overrides/` and `buildtools/` at the pinned commit, and it is applied
-   additively: the archive is a hand-assembled draft whose files do not all come
+   `build_overrides/` and `buildtools/` at the pinned commit. The copy is
+   additive — the archive is a hand-assembled draft whose files do not all come
    from one revision (its `//skia` and `build/rust` are newer than its
-   `mojom.gni`), so replacing what it kept breaks pairs that currently agree.
-   Nothing the archive kept is replaced. The snapshot carries no sources and no
+   `mojom.gni`), so replacing what it kept breaks pairs that currently agree —
+   with one rule of its own: a directory that gains a `BUILD.gn` also takes the
+   snapshot's `.gni` files, because a `BUILD.gn` reads the ones beside it and
+   the prune often kept a stale sibling. The snapshot carries no sources and no
    `third_party/blink/renderer/webgtk/`, so neither the prune's code nor
    Chronion's own layer is touched.
 
