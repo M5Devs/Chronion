@@ -375,43 +375,40 @@ write_if_missing() {
 # --- llvm-libc: the pruned tree ships no sources at all, but V8 includes
 # third_party/llvm-libc/src/shared/math.h and calls 18 double-precision
 # entry points from it.
-# --- mojom arguments this milestone's template no longer reads.
-# The prune kept callers from an older Chromium that still pass generate_blink,
-# generate_legacy_js and friends; mojom() dropped all of them before this
-# milestone. not_needed() tells gn the value is deliberately unused, so old
-# callers and the current template agree.
-log "retiring mojom arguments the template no longer reads"
+# --- the mojom.gni assert the prune left behind.
+# The archive's mojom() asserts that invoker.component_deps_blink is defined
+# but never reads it, so a blink mojom target fails whichever way it goes: pass
+# the argument and gn reports it had no effect, leave it out and the assert
+# fails. The template is otherwise newer than the snapshot's (it reads
+# rust_typemaps, which the snapshot's does not), so it stays and the assert
+# becomes a no-op that accepts the argument when it is there.
+log "neutralising the mojom.gni assert"
 python3 - <<'PY'
 import os
-
-RETIRED = [
-    'generate_blink',
-    'generate_legacy_js',
-    'use_new_js_bindings',
-    'java_multiple_files',
-    'java_outer_class_name',
-    'java_package_prefix',
-    'use_once_callback',
-    'java_package_version',
-]
+import re
 
 path = os.path.join(os.environ['CHRONION_SRC'],
                     'mojo', 'public', 'tools', 'bindings', 'mojom.gni')
 with open(path, encoding='utf-8') as handle:
     text = handle.read()
 
-if 'not_needed(invoker, [ "generate_blink" ])' in text:
+if 'not_needed(invoker, [ "component_deps_blink" ])' in text:
     print('    already in place')
 else:
-    shim = ''.join(
-        '  if (defined(invoker.%s)) {\n'
-        '    not_needed(invoker, [ "%s" ])\n'
-        '  }\n' % (name, name) for name in RETIRED)
-    marker = 'template("mojom") {\n'
-    index = text.index(marker) + len(marker)
+    pattern = re.compile(
+        r'^(?P<indent>[ \t]*)assert\(\s*defined\(invoker\.component_deps_blink\)\s*\)\s*$',
+        re.MULTILINE)
+    match = pattern.search(text)
+    if not match:
+        raise SystemExit('    assert(defined(invoker.component_deps_blink)) not found')
+    indent = match.group('indent')
+    replacement = (
+        '%sif (defined(invoker.component_deps_blink)) {\n'
+        '%s  not_needed(invoker, [ "component_deps_blink" ])\n'
+        '%s}' % (indent, indent, indent))
     with open(path, 'w', encoding='utf-8') as handle:
-        handle.write(text[:index] + shim + text[index:])
-    print('    added %d retired-argument guards' % len(RETIRED))
+        handle.write(text[:match.start()] + replacement + text[match.end():])
+    print('    replaced the assert with a not_needed guard')
 PY
 
 log "installing the llvm-libc math shim"
