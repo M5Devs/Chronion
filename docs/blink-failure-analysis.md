@@ -113,10 +113,11 @@ that builds against libstdc++.
 * `restore_deps.sh` now reads `refs/heads/main` first and falls back to
   `refs/tags/143.0.7499.0` (`CHRONION_RESTORE_REF` overrides), which removes the
   mojom/TypeScript skew behind failure 5 and the same class of skew in TFLite.
-* The declared-input check in `blink_preflight.py` cannot see headers, so it
-  reports `0 missing` on a closure that does not compile. A compile-based round
-  (`ninja -k 0`, collect `fatal error: '...' file not found`) is the only check
-  that reflects what the build actually needs; it is the next change to make.
+* `blink_preflight.py` gained a compile round (`--compile <seconds>`, run by the
+  workflow when `check_headers` is set): it builds with `ninja -k 0` for a
+  bounded time and reports every `fatal error: '...' file not found` with a hint
+  pointing at the checkout to restore. Replayed against the run 51432660120 log
+  it reports exactly the four headers listed in cause 1.
 
 ## Next steps, in order of cost
 

@@ -16,9 +16,11 @@ Usage:
 import argparse
 import collections
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 
 DEFAULT_TARGETS = [
     'third_party/blink/renderer/core:core',
@@ -238,6 +240,53 @@ def check_webrtc(out_dir, src, report):
         report.add('    gn not executable at %s' % gn)
 
 
+def check_compile(out_dir, targets, jobs, budget, report):
+    """Run a real build for a bounded time and report what the compiler asks for.
+
+    The declared-input check above walks ninja's input list, so it cannot see a
+    header that a dependency's include path supplies: a closure can report
+    "0 missing" and still fail on its first translation unit. Compiling is the
+    only check that reflects the include graph, so this pass runs ninja until it
+    stops producing output or the budget runs out.
+    """
+    started = time.time()
+    process = subprocess.Popen(['ninja', '-C', out_dir, '-k', '0',
+                                '-j', str(jobs)] + targets,
+                               stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True)
+    lines = []
+    try:
+        for line in process.stdout:
+            lines.append(line)
+            if time.time() - started > budget:
+                process.terminate()
+                lines.append('ninja: stopped after %d s budget\n' % budget)
+                break
+    finally:
+        process.wait()
+    text = ''.join(lines)
+    headers = collections.Counter(
+        re.findall(r"fatal error: '([^']+)' file not found", text))
+    failed = re.findall(r'FAILED: \[code=\d+\] (\S+)', text)
+    report.add('  compile round (ninja -k 0, %d s budget) exit %d'
+               % (budget, process.returncode))
+    report.add('    failed edges: %d, missing headers: %d'
+               % (len(failed), len(headers)))
+    hints = {
+        'spirv-tools/': 'restore third_party/spirv-tools',
+        'dawn/': 'restore third_party/dawn',
+        'partition_alloc/': 'restore the pruned partition_alloc headers',
+        'xcb/': 'install libxcb development headers',
+        'vulkan/': 'restore third_party/vulkan-headers',
+        'tensorflow': 'restore the TFLite schema matching tflite_support',
+    }
+    for header, count in headers.most_common(20):
+        hint = next((value for prefix, value in hints.items()
+                     if header.startswith(prefix) or prefix in header), '')
+        report.add('    %-60s %3d  %s' % (header, count, hint))
+    return headers, failed
+
+
 def action_plan(missing, tools, non_core, errors, report):
     report.add('')
     report.add('action plan (highest impact first):')
@@ -269,6 +318,9 @@ def main(argv=None):
                         help='layer target (repeatable)')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--report', default='/tmp/blink_preflight_report.txt')
+    parser.add_argument('--compile', type=int, default=0, metavar='SECONDS',
+                        help='also run a real build for this long and report '
+                             'the headers the compiler cannot find')
     args = parser.parse_args(argv)
 
     out_dir = os.path.abspath(args.out)
@@ -295,6 +347,10 @@ def main(argv=None):
     non_core = check_non_core([rel for rel in inputs if is_source(rel)],
                              report) if inputs else []
     errors = check_dry_run(out_dir, targets, args.jobs, report)
+    if args.compile:
+        report.add('')
+        report.add('compile')
+        check_compile(out_dir, targets, args.jobs, args.compile, report)
     check_webrtc(out_dir, src, report)
     action_plan(missing, tools, non_core, errors, report)
 

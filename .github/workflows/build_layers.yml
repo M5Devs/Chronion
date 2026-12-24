@@ -267,10 +267,18 @@ jobs:
           buildtools/linux64/gn gen out/core
 
       - name: Preflight report
+        env:
+          CHECK_HEADERS: ${{ inputs.check_headers }}
         run: |
           cd "$CHRONION_SRC"
+          extra=""
+          # The declared-input check cannot see headers a dependency's include
+          # path supplies, so it reports a complete closure for a tree that does
+          # not compile. With check_headers, compile for 25 minutes and report
+          # the headers the compiler actually asks for.
+          if [ "$CHECK_HEADERS" = "true" ]; then extra="--compile 1500"; fi
           python3 "$GITHUB_WORKSPACE/scripts/blink_preflight.py" \
-            --src "$CHRONION_SRC" --out out/core --jobs "$NINJA_JOBS"
+            --src "$CHRONION_SRC" --out out/core --jobs "$NINJA_JOBS" $extra
 
       - name: Header smoke compile (optional)
         # Minutes, not hours: one object that pulls the webrtc headers in.
