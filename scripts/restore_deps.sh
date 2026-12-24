@@ -340,12 +340,13 @@ restore_build_files() {
   info "streaming $BUILD_FILES_URL"
 
   # Everything from one commit, so templates and the BUILD.gn files that call
-  # them agree. Two files are left alone:
-  #   ./BUILD.gn        the prune's minimal gn_all, which apply_patches.sh owns;
-  #   ./skia/BUILD.gn   written against the Skia checkout the archive ships
-  #                     (it references skia_xps_rust_png_public, a variable only
-  #                     a newer Skia gni defines).
-  overlay_build_files --exclude='./BUILD.gn' --exclude='./skia/BUILD.gn'
+  # them agree. Two places are left alone:
+  #   ./BUILD.gn   the prune's minimal gn_all, which apply_patches.sh owns;
+  #   ./skia/*     //skia is written against the Skia checkout the archive
+  #                ships. The snapshot's //skia expects a newer Skia (it calls
+  #                skia_xps_rust_png_public) and its features.gni dropped
+  #                skia_use_graphite_vulkan, which the archive's copy reads.
+  overlay_build_files --exclude='./BUILD.gn' --exclude='./skia/*'
 
   [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
     || die "build-files overlay left no .gn/build/config/BUILD.gn"
