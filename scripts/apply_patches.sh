@@ -376,115 +376,86 @@ write_if_missing() {
 # third_party/llvm-libc/src/shared/math.h and calls 18 double-precision
 # entry points from it.
 # --- mojom arguments the archive's template does not read.
-# The archive carries its own mojom.gni: newer than the snapshot in places (it
-# reads rust_typemaps) and older in others (it has no component_deps_blink,
-# overridden_deps_blink or mojom_blink_source_deps). The prune also left an
+# The archive carries its own mojom.gni, newer than the snapshot in places (it
+# reads rust_typemaps) and older in others: it has no component_deps_blink or
+# overridden_deps_blink, and the prune left an
 # assert(defined(invoker.component_deps_blink)) with no code that reads the
 # argument, so a blink mojom target failed whichever way it went. The assert
-# goes, and every argument a current mojom() knows but this copy does not read
-# becomes a not_needed() guard, so callers may pass it or leave it out.
+# goes, and the build files the prune dropped give the two arguments up; both
+# only add public deps for blink bindings.
 log "reconciling the archive's mojom.gni with its callers"
 python3 - <<'PY'
 import os
-import re
 
-MODERN_ARGS = [
-    'blink_cpp_configs',
-    'blink_cpp_proxy_target',
-    'blink_cpp_typemaps',
-    'check_includes_blink',
-    'component_deps',
-    'component_deps_blink',
-    'component_macro_prefix',
-    'component_output_prefix',
-    'cpp_configs',
-    'cpp_only',
-    'cpp_proxy_target',
-    'cpp_typemaps',
-    'deps',
-    'disable_variants',
-    'disallow_interfaces',
-    'disallow_native_types',
-    'enable_js_fuzzing',
-    'enable_mojolpm_fuzzing',
-    'enabled_features',
-    'export_class_attribute',
-    'export_class_attribute_blink',
-    'export_class_attribute_shared',
-    'export_define',
-    'export_define_blink',
-    'export_define_shared',
-    'export_header',
-    'export_header_blink',
-    'extra_cpp_template_paths',
-    'generate_java',
-    'generate_legacy_js_bindings',
-    'generate_rust',
-    'import_dirs',
-    'input_root_override',
-    'js_generate_struct_deserializers',
-    'macro_prefix',
-    'mojom_blink_source_deps',
-    'mojom_source_deps',
-    'output_prefix',
-    'overridden_deps',
-    'overridden_deps_blink',
-    'parser_deps',
-    'public_deps',
-    'scramble_message_ids',
-    'sources',
-    'testonly',
-    'ts_typemaps',
-    'visibility',
-    'visibility_blink',
-    'webui_module_path'
-]
+DROP = ('component_deps_blink', 'overridden_deps_blink')
+SRC = os.environ['CHRONION_SRC']
+DRY_RUN = os.environ.get('CHRONION_DRY_RUN') == '1'
 
-path = os.path.join(os.environ['CHRONION_SRC'],
-                    'mojo', 'public', 'tools', 'bindings', 'mojom.gni')
-with open(path, encoding='utf-8') as handle:
+mojom_gni = os.path.join(SRC, 'mojo', 'public', 'tools', 'bindings', 'mojom.gni')
+with open(mojom_gni, encoding='utf-8') as handle:
     text = handle.read()
+if 'assert(defined(invoker.component_deps_blink))' in text:
+    lines = text.splitlines(True)
+    kept = [line for line in lines
+            if 'assert(defined(invoker.component_deps_blink))' not in line]
+    if not DRY_RUN:
+        with open(mojom_gni, 'w', encoding='utf-8') as handle:
+            handle.write(''.join(kept))
+    print('    dropped the orphaned assert')
 
-assert_pattern = re.compile(
-    r'^[ \t]*assert\(\s*defined\(invoker\.component_deps_blink\)\s*\)[ \t]*\n',
-    re.MULTILINE)
-text, dropped = assert_pattern.subn('', text)
+removed = 0
+for dirpath, _, filenames in os.walk(SRC):
+    parts = dirpath.split(os.sep)
+    if 'out' in parts or '.chronion-tools' in parts or '.git' in parts:
+        continue
+    if 'BUILD.gn' not in filenames:
+        continue
+    path = os.path.join(dirpath, 'BUILD.gn')
+    with open(path, encoding='utf-8', errors='surrogateescape') as handle:
+        original = handle.read()
+    if not any(key in original for key in DROP):
+        continue
+    pieces = []
+    index = 0
+    while True:
+        hits = [(original.find(key, index), key) for key in DROP]
+        hits = [(pos, key) for pos, key in hits if pos >= 0]
+        if not hits:
+            pieces.append(original[index:])
+            break
+        hit, key = min(hits)
+        line_start = original.rfind('\n', 0, hit) + 1
+        # Only a statement that begins with the key is an assignment.
+        if original[line_start:hit].strip():
+            pieces.append(original[index:hit + len(key)])
+            index = hit + len(key)
+            continue
+        open_bracket = original.find('[', hit)
+        if open_bracket < 0:
+            pieces.append(original[index:hit + len(key)])
+            index = hit + len(key)
+            continue
+        depth = 0
+        scan = open_bracket
+        while scan < len(original):
+            if original[scan] == '[':
+                depth += 1
+            elif original[scan] == ']':
+                depth -= 1
+                if depth == 0:
+                    break
+            scan += 1
+        end = original.find('\n', scan)
+        end = len(original) if end < 0 else end + 1
+        pieces.append(original[index:line_start])
+        index = end
+        removed += 1
+    updated = ''.join(pieces)
+    if updated != original and not DRY_RUN:
+        with open(path, 'w', encoding='utf-8', errors='surrogateescape') as handle:
+            handle.write(updated)
 
-# Only what template("mojom") itself reads matters: the same file reads some of
-# these in mojom_component() and friends, which does not help a mojom() caller.
-marker = 'template("mojom") {\n'
-index = text.index(marker) + len(marker)
-depth = 1
-scan = index
-while scan < len(text) and depth:
-    if text[scan] == '{':
-        depth += 1
-    elif text[scan] == '}':
-        depth -= 1
-    scan += 1
-body = text[index:scan - 1]
-
-# defined(invoker.x) does not count as reading x for gn's unused check, so a
-# name that only appears in such a guard still needs one.
-without_guards = re.sub(r'defined\(\s*invoker\.[A-Za-z0-9_]+\s*\)', '', body)
-read = set(re.findall(r'invoker\.([A-Za-z0-9_]+)', without_guards))
-missing = [name for name in MODERN_ARGS if name not in read]
-guarded = [name for name in missing
-           if 'not_needed(invoker, [ "%s" ])' % name in body]
-todo = [name for name in missing if name not in guarded]
-
-if todo:
-    shim = ''.join(
-        '  if (defined(invoker.%s)) {\n'
-        '    not_needed(invoker, [ "%s" ])\n'
-        '  }\n' % (name, name) for name in todo)
-    text = text[:index] + shim + text[index:]
-
-with open(path, 'w', encoding='utf-8') as handle:
-    handle.write(text)
-
-print('    dropped %d orphaned assert(s), guarded %d argument(s)'
-      % (dropped, len(todo)))
+print('    dropped %d mojom argument assignment(s)' % removed)
 PY
 
 log "installing the llvm-libc math shim"
