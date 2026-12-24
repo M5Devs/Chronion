@@ -23,6 +23,7 @@
 # Downloads use gitiles `+archive` tarballs, which stream a single revision
 # without a .git directory, and are retried before failing.
 #
+# item: build-files
 # item: boringssl
 # item: protobuf-javascript
 # item: typ
@@ -40,7 +41,6 @@
 # item: fast-float
 # item: lss
 # item: llvm-libclang
-# item: code-coverage-maps
 # item: base-headers
 # item: base-test
 # item: histograms-memory
@@ -74,10 +74,19 @@ VERIFY_ONLY=0
 MOJOMS_ONLY=0
 ONLY=""
 
+# Canonical build-file snapshot: `.gn`, every BUILD.gn/*.gni, DEPS, build/,
+# build_overrides/ and buildtools/ at the pinned commit. It replaces the pruned
+# archive's partial set, so the graph is the upstream one before anything else
+# runs and apply_patches.sh has a stable base to patch.
+BUILD_FILES_URL="${CHRONION_BUILD_FILES_URL:-https://huggingface.co/datasets/M5-Dev/chronion-artifacts/resolve/main/chromium_143_build_files.tar.gz}"
+
 CHROMIUM_GITILES="https://chromium.googlesource.com/chromium/src"
 CHROMIUM_TAG="refs/tags/143.0.7499.0"
-# Plain files come from the tag, matching the archive's own DEPS pins.
-CHROMIUM_REF="${CHRONION_RESTORE_REF:-$CHROMIUM_TAG}"
+# Plain files come from the commit the build-file snapshot was taken from
+# (branch 7499), so they match its DEPS pins exactly instead of lagging the
+# tag by the dependency rolls that happened afterwards.
+CHROMIUM_SNAPSHOT="e51718ab88d7541ff94dd6460b0b1d4dba1d21e2"
+CHROMIUM_REF="${CHRONION_RESTORE_REF:-$CHROMIUM_SNAPSHOT}"
 # .mojom files are the exception. The archive's WebUI TypeScript is newer than
 # the tag: ui/webui/resources/cr_components/composebox/common.ts imports
 # TabAttachmentSource, DriveUploadError, ContextUploadErrorType and
@@ -308,6 +317,58 @@ restore_raw() {
   info "restored $item -> $dest"
   RESTORED=$((RESTORED + 1))
 }
+
+# restore_build_files
+# Stream the canonical build-file snapshot over the tree. The snapshot holds
+# `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`, `build_overrides/` and
+# `buildtools/`, so it never touches sources or Chronion's own layer under
+# `third_party/blink/renderer/webgtk/`. It is extracted before any other
+# restore: `deps_archive_url` then reads the canonical `DEPS` pins, and
+# `apply_patches.sh` patches a coherent graph instead of a partial one.
+restore_build_files() {
+  local marker="$SRC/.chronion-build-files" status
+
+  if [ -f "$marker" ] && [ "$FORCE" = 0 ] && [ "${FORCE_ITEM:-0}" = 0 ]; then
+    info "present  build-files ($(cat "$marker"))"
+    PRESENT=$((PRESENT + 1))
+    return 0
+  fi
+  if [ "$VERIFY_ONLY" = 1 ]; then
+    warn "missing  build-files ($marker)"
+    MISSING=$((MISSING + 1))
+    return 0
+  fi
+
+  [ -d "$SRC" ] || die "no Chromium tree at $SRC"
+  info "streaming $BUILD_FILES_URL"
+  # Straight from the HTTP stream: no intermediate tarball, and tar's own
+  # --strip is not needed because the snapshot is rooted at the tree.
+  set +e
+  # The tree-root BUILD.gn is the one build file the prune rewrote, and
+  # apply_patches.sh owns it (`gn_all` -> webgtk_engine), so it is left alone.
+  curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 \
+       --speed-time 120 --speed-limit 1024 "$BUILD_FILES_URL" \
+    | tar -xz -C "$SRC" --no-same-owner --exclude='./BUILD.gn'
+  status=("${PIPESTATUS[@]}")
+  set -e
+  if [ "${status[0]}" != 0 ]; then
+    die "build-files overlay: download failed (curl exit ${status[0]})"
+  fi
+  if [ "${status[1]}" != 0 ]; then
+    die "build-files overlay: extraction failed (tar exit ${status[1]})"
+  fi
+  [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
+    || die "build-files overlay left no .gn/build/config/BUILD.gn"
+  printf '%s\n' "$BUILD_FILES_URL" > "$marker"
+  info "overlaid build-files -> $SRC"
+  RESTORED=$((RESTORED + 1))
+}
+
+# ---------------------------------------------------------------------------
+# Canonical build files
+# ---------------------------------------------------------------------------
+log "overlaying canonical build files"
+maybe build-files restore_build_files
 
 # ---------------------------------------------------------------------------
 # Git dependencies (gitiles archive, no .git)
@@ -939,15 +1000,6 @@ RAW_BASE="https://chromium.googlesource.com/chromium/src/+/$CHROMIUM_REF"
 maybe base-headers restore_raw base-byte-count \
   "$RAW_BASE/base/byte_count.h?format=TEXT" \
   base/byte_count.h
-
-# //ui/webui/resources/tools/build_webui.gni imports these at gen time; the
-# prune removes the whole tools/code_coverage subtree.
-maybe code-coverage-maps restore_raw code-coverage-create-maps \
-  "$RAW_BASE/tools/code_coverage/js_source_maps/create_js_source_maps/create_js_source_maps.gni?format=TEXT" \
-  tools/code_coverage/js_source_maps/create_js_source_maps/create_js_source_maps.gni
-maybe code-coverage-maps restore_raw code-coverage-merge-maps \
-  "$RAW_BASE/tools/code_coverage/js_source_maps/merge_js_source_maps/merge_js_source_maps.gni?format=TEXT" \
-  tools/code_coverage/js_source_maps/merge_js_source_maps/merge_js_source_maps.gni
 
 maybe base-test restore_raw base-test-scoped-logging \
   "$RAW_BASE/base/test/scoped_logging_settings.h?format=TEXT" \

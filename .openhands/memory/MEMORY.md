@@ -27,3 +27,11 @@ as release artifacts. Source of truth: `scripts/*.sh`, `scripts/*.py`,
 - base/skia green; v8 metagen/torque green; blink compiles for ~2 h and then
   hits non-core compile errors (ANGLE, webrtc_overrides, tflite schema, crypto,
   webui tsc). Preflight graph itself: 29,196 source inputs, 0 missing.
+
+## chronion-v8 rounds 8-10 (2026-12-24)
+- `workflow_dispatch` defaults to `gen_only: true`; only `push` runs build.
+- torque unused-macro lint is fatal on the pruned tree -> dropped in
+  `apply_patches.sh` (`ReportAllUnusedMacros`).
+- `clang_base_path` = resource dir up **three** levels (`<base>/lib/clang/<v>`).
+- Windows: patch `setup_toolchain.py` `SDK_VERSION` to an installed SDK, and
+  stub `//tools/win/DebugVisualizers` (`config("absl")` + empty natvis).

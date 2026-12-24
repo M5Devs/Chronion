@@ -20,7 +20,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${CHRONION_SRC:-$REPO_ROOT/src}"
-ARCHIVE_URL="${CHRONION_ARCHIVE_URL:-https://huggingface.co/datasets/M5-Dev/webgtk-chromium-diet/resolve/main/webgtk_core_draft.tar.gz}"
+ARCHIVE_URL="${CHRONION_ARCHIVE_URL:-https://huggingface.co/datasets/M5-Dev/chronion-artifacts/resolve/main/webgtk_core_draft.tar.gz}"
 STRIP="${CHRONION_STRIP_COMPONENTS:-2}"
 FORCE=0
 KEEP_PARTIAL=0

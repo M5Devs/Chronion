@@ -99,7 +99,9 @@ scripts/build_layer.sh v8 --jobs 4
 ## Running one layer in CI
 
 `.github/workflows/build_layers.yml` is a `workflow_dispatch` workflow with a
-`layer` input (`all`, `base`, `skia`, `v8`, `blink`).
+`layer` input (`all`, `base`, `skia`, `v8`, `blink`, `blink-preflight`).
+`blink-preflight` stops after `gn gen` and reports the graph's missing inputs
+instead of compiling, so it answers in minutes.
 
 ```sh
 gh workflow run build-layers -f layer=v8
@@ -124,7 +126,7 @@ The jobs are independent, so one failing never cancels the others; `blink` is
 args/core.gn                     GN arguments for out/core
 scripts/setup_env.sh             apt deps, gn v2614 (CIPD), clang 24, rust, node/tsc/mold
 scripts/fetch_source.sh          stream-extract the archive (no intermediate tarball)
-scripts/restore_deps.sh          restore pruned deps + plain files at pinned revisions
+scripts/restore_deps.sh          canonical build files, then pruned deps at pinned revisions
 scripts/apply_patches.sh         all surgical fixes, idempotent
 scripts/prune_rust_sources.py    drop missing vendored files from rust BUILD.gn sources
 scripts/overlay_gn_stubs.py      gen-time repair: snapshot overlay, label autostub, .pydeps
@@ -155,17 +157,26 @@ subtrees are empty. Chronion repairs that in four stages.
    and Rust toolchains via the tree's own `update.py` scripts, and
    Node/node_modules/TypeScript/mold at the versions `DEPS` pins.
 
-3. **Restore** — gitiles `+archive` tarballs (one revision, no `.git`) for
+3. **Build files** — `chromium_143_build_files.tar.gz` (5.3 MB) from
+   `M5-Dev/chronion-artifacts` is streamed over the tree. It carries `.gn`,
+   every `BUILD.gn`/`*.gni`, `DEPS`, `build/`, `build_overrides/` and
+   `buildtools/` at the pinned commit, so the graph is the upstream one rather
+   than the prune's partial set. It is extracted before any other restore and
+   before `apply_patches.sh`, which then patches a coherent tree; the snapshot
+   contains no sources and no `third_party/blink/renderer/webgtk/`, so neither
+   the prune's code nor Chronion's own layer is touched.
+
+4. **Restore** — gitiles `+archive` tarballs (one revision, no `.git`) for
    boringssl, protobuf-javascript, catapult's `typ`, libdrm, wayland,
    wayland-protocols, highway, wuffs, libwebp, freetype, fontconfig, fp16 and
    lss, plus the 23 MB `llvm-libclang` GCS package, three `histograms.xml`
    metadata files, two `base/test` headers and `v8/test/torque/test-torque.tq`.
 
-   Revisions come from the **archive's** `DEPS`, not from tag `143.0.7499.0`:
-   the archive's dependency pins were rolled after the tag, and its `BUILD.gn`
-   files assume those versions.
+   Revisions come from the tree's **`DEPS`** — the canonical one the build-file
+   overlay installed — rather than from tag `143.0.7499.0`, because the pins
+   were rolled after the tag and the `BUILD.gn` files assume those versions.
 
-4. **Patch** — the fixes in `scripts/apply_patches.sh` (below), then
+5. **Patch** — the fixes in `scripts/apply_patches.sh` (below), then
    `gn gen out/core` and `ninja`.
 
 ## What the patches fix
@@ -206,10 +217,10 @@ subtrees are empty. Chronion repairs that in four stages.
   generated header is in dependents' inputs.
 * **Pruned tooling stubs** — `//third_party/closure_compiler` no-op templates,
   `components/policy/resources/templates/`, and the
-  `policy_templates.pydeps` that `action_with_pydeps` reads at gen time. The
-  two `tools/code_coverage/js_source_maps/*.gni` files that
-  `//ui/webui/resources/tools/build_webui.gni` imports are restored from the
-  tag, because an empty `.gni` would break the template they define.
+  `policy_templates.pydeps` that `action_with_pydeps` reads at gen time.
+  Anything the canonical build-file snapshot already provides —
+  `tools/code_coverage/js_source_maps/*.gni`, `components/viz/viz.gni`,
+  `chrome/common/BUILD.gn` and the rest — is no longer restored or stubbed.
 * **Missing vendored Rust sources** — `prune_rust_sources.py` removes entries
   from `third_party/rust/**/BUILD.gn` `sources` lists whose files the prune
   deleted.
