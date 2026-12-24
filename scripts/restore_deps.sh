@@ -325,6 +325,14 @@ restore_raw() {
 restore_build_files() {
   local marker="$SRC/.chronion-build-files"
 
+  # Off by default: the snapshot's files are newer than the archive's, and the
+  # two cannot be mixed freely (see the notes in README on mojom and on the
+  # directory-local .gni files). Set CHRONION_BUILD_FILES=1 to run it.
+  if [ "${CHRONION_BUILD_FILES:-0}" != 1 ]; then
+    info "skipped  build-files (set CHRONION_BUILD_FILES=1 to overlay)"
+    return 0
+  fi
+
   if [ -f "$marker" ] && [ "$FORCE" = 0 ] && [ "${FORCE_ITEM:-0}" = 0 ]; then
     info "present  build-files ($(cat "$marker"))"
     PRESENT=$((PRESENT + 1))
