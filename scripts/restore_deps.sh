@@ -376,6 +376,12 @@ overlay_build_files() {
 }
 
 # ---------------------------------------------------------------------------
+# Canonical build files
+# ---------------------------------------------------------------------------
+log "overlaying canonical build files"
+maybe build-files restore_build_files
+
+# ---------------------------------------------------------------------------
 # Git dependencies (gitiles archive, no .git)
 # ---------------------------------------------------------------------------
 log "restoring git dependencies"
