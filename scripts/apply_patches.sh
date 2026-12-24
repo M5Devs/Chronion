@@ -464,7 +464,10 @@ while scan < len(text) and depth:
     scan += 1
 body = text[index:scan - 1]
 
-read = set(re.findall(r'invoker\.([A-Za-z0-9_]+)', body))
+# defined(invoker.x) does not count as reading x for gn's unused check, so a
+# name that only appears in such a guard still needs one.
+without_guards = re.sub(r'defined\(\s*invoker\.[A-Za-z0-9_]+\s*\)', '', body)
+read = set(re.findall(r'invoker\.([A-Za-z0-9_]+)', without_guards))
 missing = [name for name in MODERN_ARGS if name not in read]
 guarded = [name for name in missing
            if 'not_needed(invoker, [ "%s" ])' % name in body]
