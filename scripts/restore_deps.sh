@@ -316,16 +316,14 @@ restore_raw() {
 }
 
 # restore_build_files
-# Fill the build files the prune dropped from the canonical snapshot. The
+# Fill in the build files the prune dropped, from the canonical snapshot. The
 # snapshot holds `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`,
 # `build_overrides/` and `buildtools/` at the pinned commit, and it never
 # carries sources, so Chronion's own layer under
-# `third_party/blink/renderer/webgtk/` is untouched. Extraction is additive
-# (`--skip-old-files`): the prune kept the build files that match the
-# dependency checkouts it ships, and those must not be replaced by the
-# snapshot's newer expectations. Runs before `apply_patches.sh`.
+# `third_party/blink/renderer/webgtk/` is untouched. Runs before
+# `apply_patches.sh`, which then patches a complete graph.
 restore_build_files() {
-  local marker="$SRC/.chronion-build-files" status
+  local marker="$SRC/.chronion-build-files"
 
   if [ -f "$marker" ] && [ "$FORCE" = 0 ] && [ "${FORCE_ITEM:-0}" = 0 ]; then
     info "present  build-files ($(cat "$marker"))"
@@ -340,23 +338,19 @@ restore_build_files() {
 
   [ -d "$SRC" ] || die "no Chromium tree at $SRC"
   info "streaming $BUILD_FILES_URL"
-  # Straight from the HTTP stream: no intermediate tarball, and tar's own
-  # --strip is not needed because the snapshot is rooted at the tree.
-  set +e
-  # Additive: files the prune kept stay as they are, because they are the ones
-  # matched to the dependency checkouts the archive ships (its own Skia, for
-  # example). Only the build files the prune dropped are added.
-  curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 \
-       --speed-time 120 --speed-limit 1024 "$BUILD_FILES_URL" \
-    | tar -xz -C "$SRC" --no-same-owner --skip-old-files
-  status=("${PIPESTATUS[@]}")
-  set -e
-  if [ "${status[0]}" != 0 ]; then
-    die "build-files overlay: download failed (curl exit ${status[0]})"
-  fi
-  if [ "${status[1]}" != 0 ]; then
-    die "build-files overlay: extraction failed (tar exit ${status[1]})"
-  fi
+
+  # The build glue no dependency owns: `.gni` templates and the `build/`
+  # config. The prune kept older copies, and the BUILD.gn files this overlay
+  # adds call template arguments those copies do not know (mojom()'s
+  # component_deps_blink, for one), so these are replaced by the snapshot's.
+  overlay_build_files --wildcards \
+    '*.gni' './build/*' './build_overrides/*' './.gn'
+
+  # Everything else, additively: a BUILD.gn the prune kept is never replaced,
+  # because the kept ones are matched to the dependency checkouts the archive
+  # ships (its own Skia, for example).
+  overlay_build_files --skip-old-files
+
   [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
     || die "build-files overlay left no .gn/build/config/BUILD.gn"
   printf '%s\n' "$BUILD_FILES_URL" > "$marker"
@@ -364,11 +358,22 @@ restore_build_files() {
   RESTORED=$((RESTORED + 1))
 }
 
-# ---------------------------------------------------------------------------
-# Canonical build files
-# ---------------------------------------------------------------------------
-log "overlaying canonical build files"
-maybe build-files restore_build_files
+# overlay_build_files [tar options]
+# Stream the snapshot into the tree once. Nothing is written to disk before
+# tar consumes the stream.
+overlay_build_files() {
+  local status
+  set +e
+  curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 \
+       --speed-time 120 --speed-limit 1024 "$BUILD_FILES_URL" \
+    | tar -xz -C "$SRC" --no-same-owner "$@"
+  status=("${PIPESTATUS[@]}")
+  set -e
+  [ "${status[0]}" = 0 ] \
+    || die "build-files overlay: download failed (curl exit ${status[0]})"
+  [ "${status[1]}" = 0 ] \
+    || die "build-files overlay: extraction failed (tar exit ${status[1]})"
+}
 
 # ---------------------------------------------------------------------------
 # Git dependencies (gitiles archive, no .git)
