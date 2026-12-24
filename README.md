@@ -158,13 +158,14 @@ subtrees are empty. Chronion repairs that in four stages.
    Node/node_modules/TypeScript/mold at the versions `DEPS` pins.
 
 3. **Build files** — `chromium_143_build_files.tar.gz` (5.3 MB) from
-   `M5-Dev/chronion-artifacts` is streamed over the tree. It carries `.gn`,
-   every `BUILD.gn`/`*.gni`, `DEPS`, `build/`, `build_overrides/` and
-   `buildtools/` at the pinned commit, so the graph is the upstream one rather
-   than the prune's partial set. It is extracted before any other restore and
-   before `apply_patches.sh`, which then patches a coherent tree; the snapshot
-   contains no sources and no `third_party/blink/renderer/webgtk/`, so neither
-   the prune's code nor Chronion's own layer is touched.
+   `M5-Dev/chronion-artifacts` fills the build files the prune dropped. It
+   carries `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`,
+   `build_overrides/` and `buildtools/` at the pinned commit, and extraction is
+   additive: a file the prune kept is never replaced, because the kept ones are
+   matched to the dependency checkouts the archive ships. It runs before
+   `apply_patches.sh`, and the snapshot carries no sources and no
+   `third_party/blink/renderer/webgtk/`, so neither the prune's code nor
+   Chronion's own layer is touched.
 
 4. **Restore** — gitiles `+archive` tarballs (one revision, no `.git`) for
    boringssl, protobuf-javascript, catapult's `typ`, libdrm, wayland,
@@ -172,9 +173,9 @@ subtrees are empty. Chronion repairs that in four stages.
    lss, plus the 23 MB `llvm-libclang` GCS package, three `histograms.xml`
    metadata files, two `base/test` headers and `v8/test/torque/test-torque.tq`.
 
-   Revisions come from the tree's **`DEPS`** — the canonical one the build-file
-   overlay installed — rather than from tag `143.0.7499.0`, because the pins
-   were rolled after the tag and the `BUILD.gn` files assume those versions.
+   Revisions come from the **archive's** `DEPS`, not from tag `143.0.7499.0`:
+   the archive's dependency pins were rolled after the tag, and its `BUILD.gn`
+   files assume those versions.
 
 5. **Patch** — the fixes in `scripts/apply_patches.sh` (below), then
    `gn gen out/core` and `ninja`.

@@ -82,11 +82,8 @@ BUILD_FILES_URL="${CHRONION_BUILD_FILES_URL:-https://huggingface.co/datasets/M5-
 
 CHROMIUM_GITILES="https://chromium.googlesource.com/chromium/src"
 CHROMIUM_TAG="refs/tags/143.0.7499.0"
-# Plain files come from the commit the build-file snapshot was taken from
-# (branch 7499), so they match its DEPS pins exactly instead of lagging the
-# tag by the dependency rolls that happened afterwards.
-CHROMIUM_SNAPSHOT="e51718ab88d7541ff94dd6460b0b1d4dba1d21e2"
-CHROMIUM_REF="${CHRONION_RESTORE_REF:-$CHROMIUM_SNAPSHOT}"
+# Plain files come from the tag, matching the archive's own DEPS pins.
+CHROMIUM_REF="${CHRONION_RESTORE_REF:-$CHROMIUM_TAG}"
 # .mojom files are the exception. The archive's WebUI TypeScript is newer than
 # the tag: ui/webui/resources/cr_components/composebox/common.ts imports
 # TabAttachmentSource, DriveUploadError, ContextUploadErrorType and
@@ -319,12 +316,14 @@ restore_raw() {
 }
 
 # restore_build_files
-# Stream the canonical build-file snapshot over the tree. The snapshot holds
-# `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`, `build_overrides/` and
-# `buildtools/`, so it never touches sources or Chronion's own layer under
-# `third_party/blink/renderer/webgtk/`. It is extracted before any other
-# restore: `deps_archive_url` then reads the canonical `DEPS` pins, and
-# `apply_patches.sh` patches a coherent graph instead of a partial one.
+# Fill the build files the prune dropped from the canonical snapshot. The
+# snapshot holds `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`,
+# `build_overrides/` and `buildtools/` at the pinned commit, and it never
+# carries sources, so Chronion's own layer under
+# `third_party/blink/renderer/webgtk/` is untouched. Extraction is additive
+# (`--skip-old-files`): the prune kept the build files that match the
+# dependency checkouts it ships, and those must not be replaced by the
+# snapshot's newer expectations. Runs before `apply_patches.sh`.
 restore_build_files() {
   local marker="$SRC/.chronion-build-files" status
 
@@ -344,11 +343,12 @@ restore_build_files() {
   # Straight from the HTTP stream: no intermediate tarball, and tar's own
   # --strip is not needed because the snapshot is rooted at the tree.
   set +e
-  # The tree-root BUILD.gn is the one build file the prune rewrote, and
-  # apply_patches.sh owns it (`gn_all` -> webgtk_engine), so it is left alone.
+  # Additive: files the prune kept stay as they are, because they are the ones
+  # matched to the dependency checkouts the archive ships (its own Skia, for
+  # example). Only the build files the prune dropped are added.
   curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 \
        --speed-time 120 --speed-limit 1024 "$BUILD_FILES_URL" \
-    | tar -xz -C "$SRC" --no-same-owner --exclude='./BUILD.gn'
+    | tar -xz -C "$SRC" --no-same-owner --skip-old-files
   status=("${PIPESTATUS[@]}")
   set -e
   if [ "${status[0]}" != 0 ]; then
