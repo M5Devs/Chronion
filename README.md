@@ -164,9 +164,10 @@ subtrees are empty. Chronion repairs that in four stages.
    the prune's copies so templates and the `BUILD.gn` files that call them come
    from one commit — a mixed set fails at gen time (`mojom()`'s
    `component_deps_blink`, `cc_test`'s duplicate `no_exit_time_destructors`).
-   Two files are exempt: the tree-root `BUILD.gn`, whose `gn_all`
-   `apply_patches.sh` owns, and `//skia/BUILD.gn`, which is written against the
-   Skia checkout the archive ships. The snapshot carries no sources and no
+   Three places are exempt: the tree-root `BUILD.gn`, whose `gn_all`
+   `apply_patches.sh` owns; `build/`, the config the archive's toolchain and
+   sources are built with; and `//skia`, which is written against the Skia
+   checkout the archive ships. The snapshot carries no sources and no
    `third_party/blink/renderer/webgtk/`, so neither the prune's code nor
    Chronion's own layer is touched.
 
