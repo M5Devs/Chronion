@@ -35,6 +35,32 @@ after 2,427 and 1,453 steps, 715 s and 580 s, artifacts collected into
 and is allowed to fail while the remaining pruned-dependency blockers are
 worked through.
 
+### Where the restore stands
+
+The numbers above come from the per-file restore path. That path could not fill
+the build files the prune dropped — `//components/viz/viz.gni`,
+`//ui/webui/resources/tools/build_webui.gni`'s `create_js_source_maps.gni`
+import and a few dozen more were simply absent — so the prune-dropped build
+files now come from the canonical snapshot
+(`chromium_143_build_files.tar.gz`, additive: only what is missing, plus the
+`.gni` files of a directory that gained a `BUILD.gn`).
+
+That overlay is in place and the restore and patch steps run clean, but
+`gn gen` is not green with it yet. The archive and the snapshot do not share a
+revision, and the mismatch shows up as a short list of references that no file
+in either tree declares:
+
+* `//chrome/common/features.gni` (snapshot) reads `enable_webui_tab_strip`,
+  which neither tree declares;
+* the archive's `mojom()` asserts `component_deps_blink` without reading it
+  (repaired by `apply_patches.sh`), while the snapshot's `mojom()` has no
+  `rust_typemaps`, which the archive's callers use.
+
+Each of these is one build file outrunning another, so the fix is not another
+exclusion: the archive's build files and the snapshot's have to move to one
+revision together. Until that is done, treat the layer status as the target the
+restore path is being repaired towards.
+
 ### Filling graph gaps automatically
 
 Ninja stops at the first absent input, so a pruned tree hides its blockers one

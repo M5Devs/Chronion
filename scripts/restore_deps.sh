@@ -325,11 +325,11 @@ restore_raw() {
 restore_build_files() {
   local marker="$SRC/.chronion-build-files"
 
-  # Off by default: the snapshot's files are newer than the archive's, and the
-  # two cannot be mixed freely (see the notes in README on mojom and on the
-  # directory-local .gni files). Set CHRONION_BUILD_FILES=1 to run it.
-  if [ "${CHRONION_BUILD_FILES:-0}" != 1 ]; then
-    info "skipped  build-files (set CHRONION_BUILD_FILES=1 to overlay)"
+  # On by default: //tools/code_coverage/js_source_maps/*.gni and the other
+  # build files the prune dropped come from here, and nothing else restores
+  # them. CHRONION_BUILD_FILES=0 turns it off.
+  if [ "${CHRONION_BUILD_FILES:-1}" != 1 ]; then
+    info "skipped  build-files (CHRONION_BUILD_FILES=0)"
     return 0
   fi
 
