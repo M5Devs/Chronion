@@ -53,8 +53,14 @@ PYDEPS = re.compile(r'"((?:\/\/)?[^"$*]*\.pydeps)"')
 # A GN label never names a file or a hostname, so any path with a dot in one of
 # its components is a source path, an import or a URL (cargo_pkg_repository
 # holds "https://github.com/owner/repo", whose last component has no dot).
+# Base64 blobs read as paths too (the alphabet includes "/"), so a component
+# longer than any real directory name is not a label either.
+MAX_COMPONENT = 64
+
+
 def is_file_path(target):
-    return any('.' in part for part in target.split('/'))
+    return any('.' in part or len(part) > MAX_COMPONENT
+               for part in target.split('/'))
 
 STUB_HEADER = (
     '# Chronion stub for a pruned subtree.\n'
@@ -166,7 +172,7 @@ def is_stub(path):
     return any(marker in head for marker in STUB_MARKERS)
 
 
-def write_stubs(wanted, dry_run, verbose):
+def write_stubs(wanted, root, dry_run, verbose):
     written = 0
     extended = 0
     for build_gn, labels in sorted(wanted.items()):
@@ -186,7 +192,7 @@ def write_stubs(wanted, dry_run, verbose):
                 mode = 'a' if exists else 'w'
                 with open(build_gn, mode, encoding='utf-8') as handle:
                     handle.write(''.join(body))
-            except OSError as error:
+            except (OSError, ValueError) as error:
                 # A path that is really a file or a broken symlink is not a
                 # target directory; leave it alone instead of aborting.
                 print('    autostub: skip %s (%s)'
@@ -263,8 +269,8 @@ def main(argv=None):
 
     overlay_snapshot(args.stubs, args.root, args.dry_run, args.verbose)
     if not args.no_autostub:
-        write_stubs(collect_labels(args.root, args.verbose), args.dry_run,
-                    args.verbose)
+        write_stubs(collect_labels(args.root, args.verbose), args.root,
+                    args.dry_run, args.verbose)
     stub_pydeps(args.root, args.dry_run, args.verbose)
     return 0
 
