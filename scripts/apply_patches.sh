@@ -450,10 +450,24 @@ assert_pattern = re.compile(
     re.MULTILINE)
 text, dropped = assert_pattern.subn('', text)
 
-read = set(re.findall(r'invoker\.([A-Za-z0-9_]+)', text))
+# Only what template("mojom") itself reads matters: the same file reads some of
+# these in mojom_component() and friends, which does not help a mojom() caller.
+marker = 'template("mojom") {\n'
+index = text.index(marker) + len(marker)
+depth = 1
+scan = index
+while scan < len(text) and depth:
+    if text[scan] == '{':
+        depth += 1
+    elif text[scan] == '}':
+        depth -= 1
+    scan += 1
+body = text[index:scan - 1]
+
+read = set(re.findall(r'invoker\.([A-Za-z0-9_]+)', body))
 missing = [name for name in MODERN_ARGS if name not in read]
 guarded = [name for name in missing
-           if 'not_needed(invoker, [ "%s" ])' % name in text]
+           if 'not_needed(invoker, [ "%s" ])' % name in body]
 todo = [name for name in missing if name not in guarded]
 
 if todo:
@@ -461,8 +475,6 @@ if todo:
         '  if (defined(invoker.%s)) {\n'
         '    not_needed(invoker, [ "%s" ])\n'
         '  }\n' % (name, name) for name in todo)
-    marker = 'template("mojom") {\n'
-    index = text.index(marker) + len(marker)
     text = text[:index] + shim + text[index:]
 
 with open(path, 'w', encoding='utf-8') as handle:
