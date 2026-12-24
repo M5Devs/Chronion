@@ -110,9 +110,11 @@ that builds against libstdc++.
 
 ## Changes made from this analysis
 
-* `restore_deps.sh` now reads `refs/heads/main` first and falls back to
-  `refs/tags/143.0.7499.0` (`CHRONION_RESTORE_REF` overrides), which removes the
-  mojom/TypeScript skew behind failure 5 and the same class of skew in TFLite.
+* `restore_deps.sh` now reads the `.mojom` files from `refs/heads/main` first
+  and falls back to `refs/tags/143.0.7499.0` (`CHRONION_MOJOM_REF` overrides),
+  which removes the skew behind failure 5. Plain files still come from the tag:
+  the archive's own DEPS pins fork revisions, so pulling main-era headers would
+  break the layers that are green today.
 * `blink_preflight.py` gained a compile round (`--compile <seconds>`, run by the
   workflow when `check_headers` is set): it builds with `ninja -k 0` for a
   bounded time and reports every `fatal error: '...' file not found` with a hint

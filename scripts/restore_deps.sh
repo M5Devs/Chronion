@@ -76,17 +76,15 @@ ONLY=""
 
 CHROMIUM_GITILES="https://chromium.googlesource.com/chromium/src"
 CHROMIUM_TAG="refs/tags/143.0.7499.0"
-# The archive is a WebGTK draft cut from Chromium main, not from the release
-# branch, so the tag is only a fallback: restoring a pruned file at the tag
-# gives the tag's older version of a file the archive kept at main, and the two
-# halves disagree. Blink's WebUI build shows it directly - the archive's
-# ui/webui/resources/cr_components/composebox/common.ts imports
+# Plain files come from the tag, matching the archive's own DEPS pins.
+CHROMIUM_REF="${CHRONION_RESTORE_REF:-$CHROMIUM_TAG}"
+# .mojom files are the exception. The archive's WebUI TypeScript is newer than
+# the tag: ui/webui/resources/cr_components/composebox/common.ts imports
 # TabAttachmentSource, DriveUploadError, ContextUploadErrorType and
-# ContextUploadStatus, which components/omnibox/browser/searchbox.mojom and
-# composebox_query.mojom only gained after 143.0.7499.0, so the tsc run fails
-# with TS2305 for each. Restores therefore read main first and fall back to the
-# tag; override with CHRONION_RESTORE_REF when the tree is known to be older.
-CHROMIUM_REF="${CHRONION_RESTORE_REF:-refs/heads/main}"
+# ContextUploadStatus, which searchbox.mojom and composebox_query.mojom only
+# gained after 143.0.7499.0, so restoring them at the tag makes the tsc run fail
+# with TS2305 for each. Read main first there and fall back to the tag.
+CHROMIUM_MOJOM_REF="${CHRONION_MOJOM_REF:-refs/heads/main}"
 V8_REV="06922cab003d2f42eb58ed52762da52913536771"
 
 while [ $# -gt 0 ]; do
@@ -990,7 +988,8 @@ if [ "$VERIFY_ONLY" = 0 ] && selected mojom-sources \
    && { [ -z "${CHRONION_LAYER:-}" ] || [ "$CHRONION_LAYER" = blink ] \
         || [ "$CHRONION_LAYER" = all ]; }; then
   log "restoring pruned .mojom sources"
-  python3 - "$SRC" "$RAW_BASE" <<'PY'
+  python3 - "$SRC" \
+    "https://chromium.googlesource.com/chromium/src/+/$CHROMIUM_MOJOM_REF" <<'PY'
 import base64
 import concurrent.futures
 import os
@@ -1001,8 +1000,8 @@ import urllib.error
 import urllib.request
 
 src, raw = sys.argv[1], sys.argv[2]
-# main first, tag second: see CHROMIUM_REF. An interface missing from main is
-# restored from the tag rather than dropped.
+# main first, tag second: see CHROMIUM_MOJOM_REF. An interface missing from main
+# is restored from the tag rather than dropped.
 bases = [raw, 'https://chromium.googlesource.com/chromium/src/+/' +
          os.environ.get('CHRONION_FALLBACK_REF', 'refs/tags/143.0.7499.0')]
 
