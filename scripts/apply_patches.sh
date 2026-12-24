@@ -375,29 +375,43 @@ write_if_missing() {
 # --- llvm-libc: the pruned tree ships no sources at all, but V8 includes
 # third_party/llvm-libc/src/shared/math.h and calls 18 double-precision
 # entry points from it.
-# --- generate_blink, which the restored mojom.gni no longer takes.
-# Chromium retired the argument before this milestone, but build files the prune
-# kept still pass it. not_needed() tells gn the value is deliberately unused, so
-# the old callers and the new template agree.
-log "retiring generate_blink in mojom()"
+# --- mojom arguments this milestone's template no longer reads.
+# The prune kept callers from an older Chromium that still pass generate_blink,
+# generate_legacy_js and friends; mojom() dropped all of them before this
+# milestone. not_needed() tells gn the value is deliberately unused, so old
+# callers and the current template agree.
+log "retiring mojom arguments the template no longer reads"
 python3 - <<'PY'
 import os
 
+RETIRED = [
+    'generate_blink',
+    'generate_legacy_js',
+    'use_new_js_bindings',
+    'java_multiple_files',
+    'java_outer_class_name',
+    'java_package_prefix',
+    'use_once_callback',
+    'java_package_version',
+]
+
 path = os.path.join(os.environ['CHRONION_SRC'],
                     'mojo', 'public', 'tools', 'bindings', 'mojom.gni')
-shim = ('  if (defined(invoker.generate_blink)) {\n'
-        '    not_needed(invoker, [ "generate_blink" ])\n'
-        '  }\n')
 with open(path, encoding='utf-8') as handle:
     text = handle.read()
+
 if 'not_needed(invoker, [ "generate_blink" ])' in text:
     print('    already in place')
 else:
+    shim = ''.join(
+        '  if (defined(invoker.%s)) {\n'
+        '    not_needed(invoker, [ "%s" ])\n'
+        '  }\n' % (name, name) for name in RETIRED)
     marker = 'template("mojom") {\n'
     index = text.index(marker) + len(marker)
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(text[:index] + shim + text[index:])
-    print('    added the generate_blink shim')
+    print('    added %d retired-argument guards' % len(RETIRED))
 PY
 
 log "installing the llvm-libc math shim"
