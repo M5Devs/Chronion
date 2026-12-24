@@ -160,10 +160,13 @@ subtrees are empty. Chronion repairs that in four stages.
 3. **Build files** — `chromium_143_build_files.tar.gz` (5.3 MB) from
    `M5-Dev/chronion-artifacts` fills the build files the prune dropped. It
    carries `.gn`, every `BUILD.gn`/`*.gni`, `DEPS`, `build/`,
-   `build_overrides/` and `buildtools/` at the pinned commit, and extraction is
-   additive: a file the prune kept is never replaced, because the kept ones are
-   matched to the dependency checkouts the archive ships. It runs before
-   `apply_patches.sh`, and the snapshot carries no sources and no
+   `build_overrides/` and `buildtools/` at the pinned commit, and it replaces
+   the prune's copies so templates and the `BUILD.gn` files that call them come
+   from one commit — a mixed set fails at gen time (`mojom()`'s
+   `component_deps_blink`, `cc_test`'s duplicate `no_exit_time_destructors`).
+   Two files are exempt: the tree-root `BUILD.gn`, whose `gn_all`
+   `apply_patches.sh` owns, and `//skia/BUILD.gn`, which is written against the
+   Skia checkout the archive ships. The snapshot carries no sources and no
    `third_party/blink/renderer/webgtk/`, so neither the prune's code nor
    Chronion's own layer is touched.
 
@@ -173,9 +176,9 @@ subtrees are empty. Chronion repairs that in four stages.
    lss, plus the 23 MB `llvm-libclang` GCS package, three `histograms.xml`
    metadata files, two `base/test` headers and `v8/test/torque/test-torque.tq`.
 
-   Revisions come from the **archive's** `DEPS`, not from tag `143.0.7499.0`:
-   the archive's dependency pins were rolled after the tag, and its `BUILD.gn`
-   files assume those versions.
+   Revisions come from the **tree's `DEPS`** — the snapshot's, which the
+   build-file overlay installs — so the restored dependencies match the
+   `BUILD.gn` files that describe them.
 
 5. **Patch** — the fixes in `scripts/apply_patches.sh` (below), then
    `gn gen out/core` and `ninja`.

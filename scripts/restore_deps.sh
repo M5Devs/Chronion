@@ -339,17 +339,13 @@ restore_build_files() {
   [ -d "$SRC" ] || die "no Chromium tree at $SRC"
   info "streaming $BUILD_FILES_URL"
 
-  # The build glue no dependency owns: `.gni` templates and the `build/`
-  # config. The prune kept older copies, and the BUILD.gn files this overlay
-  # adds call template arguments those copies do not know (mojom()'s
-  # component_deps_blink, for one), so these are replaced by the snapshot's.
-  overlay_build_files --wildcards \
-    '*.gni' './build/*' './build_overrides/*' './.gn'
-
-  # Everything else, additively: a BUILD.gn the prune kept is never replaced,
-  # because the kept ones are matched to the dependency checkouts the archive
-  # ships (its own Skia, for example).
-  overlay_build_files --skip-old-files
+  # Everything from one commit, so templates and the BUILD.gn files that call
+  # them agree. Two files are left alone:
+  #   ./BUILD.gn        the prune's minimal gn_all, which apply_patches.sh owns;
+  #   ./skia/BUILD.gn   written against the Skia checkout the archive ships
+  #                     (it references skia_xps_rust_png_public, a variable only
+  #                     a newer Skia gni defines).
+  overlay_build_files --exclude='./BUILD.gn' --exclude='./skia/BUILD.gn'
 
   [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
     || die "build-files overlay left no .gn/build/config/BUILD.gn"
