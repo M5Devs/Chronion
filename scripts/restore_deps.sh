@@ -343,7 +343,23 @@ restore_build_files() {
   # from one revision (its //skia and build/rust are newer than its mojom.gni,
   # for example), so replacing what it kept breaks pairs that currently agree.
   # Only the build files the prune dropped are added.
-  overlay_build_files --skip-old-files
+  local added="$SRC/.chronion-build-files-added"
+  overlay_build_files --skip-old-files --verbose > "$added"
+  info "added $(grep -c '/BUILD.gn$' "$added" || true) BUILD.gn file(s)"
+
+  # A BUILD.gn reads the .gni files next to it, and the prune often dropped the
+  # BUILD.gn while keeping an older features.gni beside it: the added
+  # //chrome/common/BUILD.gn wants chrome_enable_logging_by_default, which only
+  # the snapshot's //chrome/common/features.gni declares. Every directory that
+  # just gained a BUILD.gn therefore takes the snapshot's .gni files too; a
+  # directory whose BUILD.gn the archive kept is left alone.
+  grep '/BUILD.gn$' "$added" | xargs -r -n1 dirname | sort -u \
+    | sed 's#$#/*.gni#' > "$added.dirs"
+  if [ -s "$added.dirs" ]; then
+    info "refreshing $(wc -l < "$added.dirs") directory gni set(s)"
+    overlay_build_files --wildcards -T "$added.dirs"
+  fi
+  rm -f "$added" "$added.dirs"
 
 
 
