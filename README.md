@@ -215,11 +215,13 @@ subtrees are empty. Chronion repairs that in four stages.
   forwards them to libm.
 * **GN import typos** — `import("///build/...")` in `third_party/libFuzzer`
   and `ui/base/clipboard`.
-* **mojom arguments** — the archive's `mojom()` template is older than the
-  build files the prune dropped: it still takes `generate_blink` and has no
-  `component_deps_blink`. The template stays, because the archive's own callers
-  need it, and the added callers drop the argument, which only adds a public
-  dep for blink bindings.
+* **mojom arguments** — the prune damaged
+  `mojo/public/tools/bindings/mojom.gni`: the assert on
+  `component_deps_blink` survived without the code that consumed the argument,
+  so blink mojom targets failed whether or not they passed it. The snapshot's
+  intact copy is installed, and a two-line `not_needed(invoker,
+  [ "generate_blink" ])` shim keeps the build files that still pass the retired
+  `generate_blink` working.
 * **Rust cxx bindings** — `:${target_name}_gen` moved to `public_deps` so the
   generated header is in dependents' inputs.
 * **Pruned tooling stubs** — `//third_party/closure_compiler` no-op templates,

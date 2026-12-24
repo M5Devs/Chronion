@@ -345,6 +345,11 @@ restore_build_files() {
   # Only the build files the prune dropped are added.
   overlay_build_files --skip-old-files
 
+  # The prune damaged this template: its component_deps_blink assert survived
+  # without the code that consumed the argument, so blink mojom targets fail
+  # either way. The snapshot's copy is intact.
+  overlay_build_files --wildcards './mojo/public/tools/bindings/mojom.gni'
+
 
   [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
     || die "build-files overlay left no .gn/build/config/BUILD.gn"
