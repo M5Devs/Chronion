@@ -164,11 +164,9 @@ subtrees are empty. Chronion repairs that in four stages.
    additively: the archive is a hand-assembled draft whose files do not all come
    from one revision (its `//skia` and `build/rust` are newer than its
    `mojom.gni`), so replacing what it kept breaks pairs that currently agree.
-   The one file refreshed over an existing one is
-   `mojo/public/tools/bindings/mojom.gni`, because the added `BUILD.gn` files
-   pass `component_deps_blink` and the archive's copy predates it. The snapshot
-   carries no sources and no `third_party/blink/renderer/webgtk/`, so neither
-   the prune's code nor Chronion's own layer is touched.
+   Nothing the archive kept is replaced. The snapshot carries no sources and no
+   `third_party/blink/renderer/webgtk/`, so neither the prune's code nor
+   Chronion's own layer is touched.
 
 4. **Restore** — gitiles `+archive` tarballs (one revision, no `.git`) for
    boringssl, protobuf-javascript, catapult's `typ`, libdrm, wayland,
@@ -217,6 +215,11 @@ subtrees are empty. Chronion repairs that in four stages.
   forwards them to libm.
 * **GN import typos** — `import("///build/...")` in `third_party/libFuzzer`
   and `ui/base/clipboard`.
+* **mojom arguments** — the archive's `mojom()` template is older than the
+  build files the prune dropped: it still takes `generate_blink` and has no
+  `component_deps_blink`. The template stays, because the archive's own callers
+  need it, and the added callers drop the argument, which only adds a public
+  dep for blink bindings.
 * **Rust cxx bindings** — `:${target_name}_gen` moved to `public_deps` so the
   generated header is in dependents' inputs.
 * **Pruned tooling stubs** — `//third_party/closure_compiler` no-op templates,

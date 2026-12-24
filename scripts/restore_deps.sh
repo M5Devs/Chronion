@@ -345,9 +345,6 @@ restore_build_files() {
   # Only the build files the prune dropped are added.
   overlay_build_files --skip-old-files
 
-  # The one template the added BUILD.gn files outgrow: the archive's mojom.gni
-  # predates component_deps_blink, which the snapshot's mojom() callers pass.
-  overlay_build_files --wildcards './mojo/public/tools/bindings/mojom.gni'
 
   [ -f "$SRC/.gn" ] && [ -f "$SRC/build/config/BUILD.gn" ] \
     || die "build-files overlay left no .gn/build/config/BUILD.gn"

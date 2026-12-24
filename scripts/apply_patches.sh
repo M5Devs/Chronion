@@ -375,6 +375,73 @@ write_if_missing() {
 # --- llvm-libc: the pruned tree ships no sources at all, but V8 includes
 # third_party/llvm-libc/src/shared/math.h and calls 18 double-precision
 # entry points from it.
+# --- mojom arguments the archive's template predates.
+# The archive's mojo/public/tools/bindings/mojom.gni still passes
+# generate_blink, which Chromium removed long before this milestone, and it has
+# no component_deps_blink, which the build files the prune dropped do pass. The
+# template is the one the archive's own callers need, so the added callers give
+# the argument up: it only adds a public dep for blink bindings.
+log "dropping mojom arguments the archive's template predates"
+python3 - <<'PY'
+import os
+
+SRC = os.environ['CHRONION_SRC']
+DRY_RUN = os.environ.get('CHRONION_DRY_RUN') == '1'
+KEY = 'component_deps_blink'
+removed = 0
+
+for dirpath, _, filenames in os.walk(SRC):
+    parts = dirpath.split(os.sep)
+    if 'out' in parts or '.chronion-tools' in parts or '.git' in parts:
+        continue
+    if 'BUILD.gn' not in filenames:
+        continue
+    path = os.path.join(dirpath, 'BUILD.gn')
+    with open(path, encoding='utf-8', errors='surrogateescape') as handle:
+        text = handle.read()
+    if KEY not in text:
+        continue
+    pieces = []
+    index = 0
+    while True:
+        hit = text.find(KEY, index)
+        if hit < 0:
+            pieces.append(text[index:])
+            break
+        line_start = text.rfind('\n', 0, hit) + 1
+        # Only a statement that begins with the key is an assignment.
+        if text[line_start:hit].strip():
+            pieces.append(text[index:hit + len(KEY)])
+            index = hit + len(KEY)
+            continue
+        open_bracket = text.find('[', hit)
+        if open_bracket < 0:
+            pieces.append(text[index:hit + len(KEY)])
+            index = hit + len(KEY)
+            continue
+        depth = 0
+        scan = open_bracket
+        while scan < len(text):
+            if text[scan] == '[':
+                depth += 1
+            elif text[scan] == ']':
+                depth -= 1
+                if depth == 0:
+                    break
+            scan += 1
+        end = text.find('\n', scan)
+        end = len(text) if end < 0 else end + 1
+        pieces.append(text[index:line_start])
+        index = end
+        removed += 1
+    new_text = ''.join(pieces)
+    if new_text != text and not DRY_RUN:
+        with open(path, 'w', encoding='utf-8', errors='surrogateescape') as handle:
+            handle.write(new_text)
+
+print('    dropped %d %s assignment(s)' % (removed, KEY))
+PY
+
 log "installing the llvm-libc math shim"
 SHIM_SRC="$REPO_ROOT/shims/llvm_libc_shared_math.h"
 SHIM_DST="$SRC/third_party/llvm-libc/src/shared/math.h"
