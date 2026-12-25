@@ -296,7 +296,7 @@ trap cleanup EXIT
 preset_paths() {
   local common="third_party/perfetto third_party/icu"
   case "$1" in
-    base)  printf '%s\n' $common ;;
+    base)  printf '%s\n' $common third_party/boringssl/src ;;
     skia)  printf '%s\n' $common third_party/skia ;;
     v8)    printf '%s\n' $common v8 ;;
     blink|all)
@@ -467,7 +467,12 @@ gen_gaps() {
     fi
     grep -E 'ERROR|Unable|Cannot|not found' "$log_file" | head -6 | sed 's/^/    /' || true
     paths_file="$(mktemp)"
-    grep -o '//[A-Za-z0-9_./+-]*' "$log_file" | sed 's|^//||' | sort -u > "$paths_file" || true
+    # gn names the file it could not load twice: as a //label path and as an
+    # absolute path under the tree, and only the absolute form identifies a
+    # file inside a dependency (//third_party/boringssl is a wrapper whose
+    # sources live in third_party/boringssl/src).
+    grep -oE "(//[A-Za-z0-9_./+-]+|$SRC/[A-Za-z0-9_./+-]+)" "$log_file" \
+      | sed -e 's|^//||' -e "s|^$SRC/||" | sort -u > "$paths_file" || true
     info "$(wc -l < "$paths_file") path(s) named by gn"
 
     local before="$RESTORED" selected
