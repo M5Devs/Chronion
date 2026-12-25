@@ -37,16 +37,19 @@ toolchain, against the input above.
 
 | Layer | Target | Artifacts | Status |
 | --- | --- | --- | --- |
-| `base` | `//base` | `libbase.a` | **green** — [run 51784466884](https://github.com/M5Devs/Chronion/actions/runs/51784466884): `ninja` exit 0 in 724 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total |
+| `base` | `//base` | `libbase.a` | **green** — [run 51816107203](https://github.com/M5Devs/Chronion/actions/runs/51816107203): `ninja` exit 0 in 740 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total (2.3 MB uploaded artifact) |
 | `skia` | `//skia` | `libskia.a` | **green** — [run 51794037104](https://github.com/M5Devs/Chronion/actions/runs/51794037104): `ninja` exit 0 in 1013 s, `libskia.a` 13 MB (670 members), 13,188,034 bytes total |
-| `v8` | `//v8` | `libv8*.a` | not yet run on this tree |
+| `v8` | `//v8` | `libv8*.a` | **fails** — [run 51804608433](https://github.com/M5Devs/Chronion/actions/runs/51804608433): `v8/src/numbers/conversions.cc` includes `third_party/dragonbox/src/include/dragonbox/dragonbox.h`, a header-only `DEPS` checkout that no ninja edge declares; the v8 preset now restores it (`restore_deps.sh`), pending a re-run |
 | `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | not yet run on this tree |
 
 `base` needs five DEPS checkouts, and they are exactly the ones its preset
 lists: perfetto (trace_event), icu (i18n), boringssl and ced (public deps) and
 googletest (a header `testing/gtest/include/gtest/gtest_prod.h` includes), plus
 `lss` for `base/rand_util_posix.cc` and ANGLE, which the tree's `.gn` imports
-before anything else.
+before anything else. The header-only part of that list — boringssl, ced,
+googletest, lss and dragonbox — is restored for every layer, because a header a
+source includes directly has no ninja edge pointing at it: `v8` failed on
+`dragonbox.h` for exactly that reason.
 
 `skia` needs one patch to stay a skia layer: `skia/BUILD.gn` imports
 `//gpu/vulkan/features.gni` unconditionally, and that import reaches
@@ -60,7 +63,7 @@ src repository.
 
 Earlier numbers, from the previous (pruned, hand-assembled) input, are kept as
 a reference: `base` 2,427 ninja steps in 715 s and `skia` 1,453 steps in 580 s
-at 4 jobs. The coherent tree lands in the same range (724 s).
+at 4 jobs. The coherent tree lands in the same range (740 s).
 
 `blink` is the widest closure in the tree (it pulls V8, Skia, ICU and
 Perfetto), and its CI job is `continue-on-error` so a failure there does not

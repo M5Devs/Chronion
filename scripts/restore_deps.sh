@@ -298,9 +298,10 @@ preset_paths() {
   local common="third_party/perfetto third_party/icu"
   # Headers that no ninja input declares, so the graph check cannot see them
   # and only a compile finds them: testing/ includes gtest_prod.h, boringssl
-  # and ced are public deps of //base, lss is included by base/rand_util_posix.
+  # and ced are public deps of //base, lss is included by base/rand_util_posix,
+  # and v8/src/numbers/conversions.cc includes dragonbox.h directly.
   local headers="third_party/boringssl/src third_party/googletest/src \
-third_party/ced/src third_party/lss"
+third_party/ced/src third_party/lss third_party/dragonbox/src"
   case "$1" in
     base)
       printf '%s\n' $common $headers
