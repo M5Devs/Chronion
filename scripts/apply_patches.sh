@@ -10,12 +10,11 @@
 # already moved on cannot be broken by a stale hunk; set
 # CHRONION_STRICT_PATCHES=1 to make that an error instead.
 #
-#   scripts/apply_patches.sh [--dir <src>] [--dry-run] [--stubs]
+#   scripts/apply_patches.sh [--dir <src>] [--dry-run] [--layer <layer>]
 #
 #   --dir       Chromium source tree (default $CHRONION_SRC or ./src)
 #   --dry-run   report what would change
-#   --stubs     also overlay the optional GN stubs / Rust source pruning, which
-#               only matter for the older pruned archive
+#   --layer     base | skia | v8 | blink; picks the root BUILD.gn targets
 #
 # What is patched, and why:
 #   * //BUILD.gn gn_all — the root closure is the layer's real targets, so a
@@ -31,14 +30,12 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${CHRONION_SRC:-$REPO_ROOT/src}"
 DRY_RUN=0
-APPLY_STUBS=0
 LAYER="${CHRONION_LAYER:-base}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir) SRC="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
-    --stubs) APPLY_STUBS=1; shift ;;
     --layer) LAYER="$2"; shift 2 ;;
     -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -47,7 +44,6 @@ done
 
 log()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
-warn() { printf '    warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 [ -f "$SRC/DEPS" ] || die "no Chromium tree at $SRC (run scripts/fetch_source.sh first)"
@@ -373,33 +369,5 @@ template("js_unittest") {
   }
 }
 EOF
-
-if [ "$APPLY_STUBS" = 1 ]; then
-  log "overlaying GN stubs for pruned subtrees (archive compatibility)"
-  STUBS="${CHRONION_GN_STUBS:-}"
-  if [ -z "$STUBS" ]; then
-    WEBGTK_DIR="$SRC/.chronion-tools/webgtk"
-    if [ ! -d "$WEBGTK_DIR/scripts/gn_stubs" ]; then
-      rm -rf "$WEBGTK_DIR"
-      git clone --depth 1 -q https://github.com/M5Devs/webgtk.git "$WEBGTK_DIR" \
-        || warn "could not clone the stub snapshot (offline?)"
-    fi
-    [ -d "$WEBGTK_DIR/scripts/gn_stubs" ] && STUBS="$WEBGTK_DIR/scripts/gn_stubs"
-  fi
-  if [ -n "$STUBS" ] && [ -d "$STUBS" ]; then
-    STUB_ARGS=("$STUBS" "$SRC")
-    [ "$DRY_RUN" = 1 ] && STUB_ARGS+=(--dry-run)
-    python3 "$REPO_ROOT/scripts/overlay_gn_stubs.py" "${STUB_ARGS[@]}"
-  else
-    warn "stub snapshot unavailable"
-  fi
-
-  log "pruning missing vendored Rust sources (archive compatibility)"
-  PRUNE_ARGS=(--root "$SRC")
-  [ "$DRY_RUN" = 1 ] && PRUNE_ARGS+=(--dry-run)
-  python3 "$REPO_ROOT/scripts/prune_rust_sources.py" "${PRUNE_ARGS[@]}"
-else
-  info "skip     GN stubs and Rust pruning (--stubs enables them)"
-fi
 
 log "done"

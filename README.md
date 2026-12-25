@@ -171,9 +171,7 @@ scripts/restore_deps.sh          DEPS-driven checkout restore (presets, gen gaps
 scripts/apply_patches.sh         all surgical fixes, idempotent
 scripts/build_layer.sh           build base | skia | v8 | blink, collect artifacts
 scripts/blink_preflight.py       report a layer's missing inputs without compiling
-scripts/overlay_gn_stubs.py      optional: GN stubs for the older pruned archive (--stubs)
-scripts/prune_rust_sources.py    optional: drop missing vendored files from rust BUILD.gn
-scripts/extract_archive.py       optional: extract tarballs over placeholder directories
+scripts/extract_archive.py       extract toolchain tarballs over placeholder directories
 shims/llvm_libc_shared_math.h    libm shim for V8's 18 llvm-libc math calls
 .github/workflows/build_layers.yml
 ```
@@ -239,11 +237,11 @@ The source tree, build dir and artifacts (`src/`, `out/`, `dist/`,
 
 Every patch is idempotent and every patch reports rather than fails when its
 context has moved on, so a coherent upstream tree cannot be broken by a stale
-hunk; set `CHRONION_STRICT_PATCHES=1` to make a missing context an error. The
-older pruned archive needed a lot more (GN stub overlays, `.pydeps` files,
-Rust source pruning, a `mojom.gni` repair); that path is still reachable with
-`scripts/apply_patches.sh --stubs`, but nothing in the default flow depends on
-it.
+hunk; set `CHRONION_STRICT_PATCHES=1` to make a missing context an error. No
+patch repairs a pruned archive: `chromium_143_diet.tar.gz` carries every
+`BUILD.gn`, `*.gni` and `DEPS` from `e51718ab88`, so the GN stub overlays,
+`.pydeps` placeholders, Rust source pruning and the `mojom.gni` repair the
+older `webgtk_core_draft` archive needed are gone.
 
 `args/core.gn` is release, static, no symbols, host sysroot, no custom libc++,
 with Rust on. Layer knobs live in `args/layer-<layer>.gn` (`skia_use_dawn`,

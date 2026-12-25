@@ -1,5 +1,12 @@
 # Why the blink layer fails
 
+> **Historical.** This post-mortem was written against the pruned
+> `webgtk_core_draft` archive, where the tree's build files came from several
+> revisions and the restores were tag-pinned. Chronion now builds from
+> `chromium_143_diet.tar.gz` (`e51718ab88`), whose `BUILD.gn`, `*.gni` and
+> `DEPS` are all from one revision, so the revision skew described below (and
+> the `refs/heads/main` `.mojom` merge it motivated) no longer exists.
+
 Evidence base: run 51432660120 (`blink` job), 23 failed ninja edges, 166 483 log
 lines, plus the `blink-preflight` run 51385427759. Numbers below come from those
 two logs.
