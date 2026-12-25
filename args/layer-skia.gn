@@ -1,0 +1,3 @@
+# skia layer: no WebGPU backend, which keeps Dawn out of the skia closure.
+
+skia_use_dawn = false

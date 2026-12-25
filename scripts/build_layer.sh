@@ -15,8 +15,8 @@
 #
 # Each layer is an independent build: base, skia and v8 do not need each other,
 # so CI runs them as separate jobs and uploads each artifact set as soon as it
-# is produced. `blink` is the renderer-only core root target and is currently
-# blocked on pruned //third_party/wayland-protocols/kde inputs (see README).
+# is produced. `blink` is the renderer core and platform, the widest closure in
+# the tree.
 #
 # Artifacts land in dist/<layer>/lib plus dist/<layer>/manifest.txt. Chromium
 # emits GNU thin archives (`!<thin>`), which only hold member paths; they are
@@ -167,9 +167,9 @@ layer_targets() {
     base)  echo "base" ;;
     skia)  echo "skia" ;;
     v8)    echo "v8 v8_libbase v8_libplatform v8_snapshot" ;;
-    # Pure Blink: core and platform. webgtk_engine pulls the whole content
-    # layer (autofill, safe_browsing, omnibox, optimization_guide), whose
-    # browser-side files are not in this tree.
+    # Pure Blink: core and platform, which is what a GTK webview embeds. The
+    # content layer above it (autofill, safe_browsing, omnibox) is browser
+    # plumbing this project does not ship.
     blink) echo "third_party/blink/renderer/core:core third_party/blink/renderer/platform:platform" ;;
     *) die "unknown layer: $1" ;;
   esac
@@ -204,7 +204,7 @@ mkdir -p "$OUT"
 ARGS_FILE="$OUT/args.gn"
 if [ ! -f "$ARGS_FILE" ] || [ "$DO_GEN" = 1 ]; then
   log "writing $ARGS_FILE"
-  cp "$REPO_ROOT/args/core.gn" "$ARGS_FILE"
+  bash "$REPO_ROOT/scripts/write_args.sh" "$LAYER" "$ARGS_FILE"
 else
   info "using existing $ARGS_FILE"
 fi

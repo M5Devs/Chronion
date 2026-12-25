@@ -1,13 +1,18 @@
 # Chronion core GN arguments.
 #
-# Copy this file to <chromium-src>/out/core/args.gn, or let
-# scripts/build_layer.sh do it for you:
+# scripts/write_args.sh <layer> <out/args.gn> concatenates this file with
+# args/layer-<layer>.gn, and scripts/build_layer.sh does it for you:
 #
 #   scripts/build_layer.sh base --gen
 #
 # The goal is a small, static, release-mode core that links into a GTK
 # webview: Blink + V8 + Skia + the Ozone/graphics plumbing. No browser
 # process, no printing, no PDF, no Dawn/WebGPU, no sandbox.
+#
+# Only arguments that every layer's graph declares live here: gn treats an
+# assignment that nothing reads as an error ("Build argument has no effect"),
+# and a layer's graph only loads the files it builds. Layer-specific knobs are
+# in args/layer-<layer>.gn.
 
 is_debug = false
 dcheck_always_on = false
@@ -15,51 +20,21 @@ dcheck_always_on = false
 # Strip every symbol level: the artifacts are static libraries, and debug
 # info is the single biggest driver of both compile time and disk use.
 symbol_level = 0
-blink_symbol_level = 0
-v8_symbol_level = 0
 
-# One archive per target. Component builds explode the artifact count and
-# force a full link of every layer; Chronion keeps layers independent.
+# One static library per target, no shared runtime.
 is_component_build = false
-
-# ThinLTO needs the whole graph at link time and multiplies peak RAM. Off.
 use_thin_lto = false
 
-# Build against the host sysroot. Chromium's sysroot download is ~500 MB and
-# is not needed for a host-only core.
+# Build against the host's headers and libraries rather than a downloaded
+# sysroot: this is a host-tool build, and the CI image has what the build
+# files probe for.
 use_sysroot = false
 
-# Third-party code in the pruned tree trips warnings that upstream builds do
-# not see. These are not errors for us.
 treat_warnings_as_errors = false
-fatal_linker_warnings = false
 
-# Use the host libstdc++. The custom libc++ needs the full libc++/libc++abi
-# checkout, which the pruned archive does not carry.
+# libc++ would have to be built as a separate target; the host's libstdc++ is
+# fine once the C++23 gaps in scripts/apply_patches.sh are closed.
 use_custom_libcxx = false
 
-# The V8 sandbox requires pointer-compression cage reservations and a
-# different set of build files; it is not needed by an embedded renderer.
-v8_enable_sandbox = false
-
-# //base carries Rust sources in M143.
+# Blink, partition_alloc and the mojom bindings all carry Rust in M143.
 enable_rust = true
-
-# Chrome-only features that drag in large, pruned dependency trees.
-enable_pdf = false
-enable_printing = false
-use_dawn = false
-skia_use_dawn = false
-
-# libatomic is only referenced by a few toolchain configs we do not use.
-use_llvm_libatomic = false
-
-# Perfetto's RE2 integration pulls a build-file path the pruned tree lacks.
-enable_perfetto_re2 = false
-
-# NOTE: `enable_js_protobuf` is not a declared build arg in the M143
-# (143.0.7499.0) tree, so setting it would fail `gn gen` with
-# "Build argument has no effect". Leave it out.
-
-# ANGLE's WebGPU backend compiles against Dawn even when Dawn is not built.
-angle_enable_wgpu = false

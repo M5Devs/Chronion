@@ -1,0 +1,6 @@
+# blink layer: the renderer is built without debug symbols, and it reads the
+# v8 arguments because //v8 is in its closure.
+
+blink_symbol_level = 0
+v8_symbol_level = 0
+v8_enable_sandbox = false

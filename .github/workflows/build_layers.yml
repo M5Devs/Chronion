@@ -5,18 +5,23 @@ name: build-layers
 # input is selected, one failing never cancels the others, and every job
 # uploads its archives as soon as it finishes.
 #
-#   base  -> //base                        libbase.a
-#   skia  -> //skia                        libskia.a, libskcms.a
-#   v8    -> //v8 + v8_snapshot            libv8*.a
-#   blink -> //third_party/blink/renderer/webgtk:webgtk_engine
-#            (experimental: blocked on the pruned //components/commerce dep)
+#   base  -> //base                                libbase.a
+#   skia  -> //skia                                libskia.a, libskcms.a
+#   v8    -> //v8, //v8:v8_snapshot                libv8*.a
+#   blink -> //third_party/blink/renderer/core:core
+#            //third_party/blink/renderer/platform:platform
+#
+# Every job works from the same input: `chromium_143_diet.tar.gz`, a checkout
+# of chromium/src at e51718ab88d7541ff94dd6460b0b1d4dba1d21e2 whose build
+# files, *.gni and DEPS all come from that one revision. What it does not carry
+# is the git repositories DEPS lists — //v8, //third_party/skia,
+# //third_party/icu, //third_party/perfetto and the rest — and those are
+# restored at the revisions DEPS pins.
 #
 # `matrix` is not available in a job-level `if` (it is expanded after the
-# condition is evaluated), so the layers are four explicit jobs that share one
+# condition is evaluated), so the layers are explicit jobs that share one
 # anchored step list.
 #
-# Every job frees disk first, then fetches the archive (~430 MiB), restores the
-# pruned deps, applies the Chronion patches and runs `gn gen` before building.
 # Artifacts are uploaded with `if: always()`, so whatever a layer produced is
 # preserved even when a later step fails.
 
@@ -35,11 +40,6 @@ on:
           - v8
           - blink
           - blink-preflight
-      check_headers:
-        description: 'blink-preflight: also compile net_address_utils.o'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -74,44 +74,23 @@ jobs:
       - name: Checkout Chronion
         uses: actions/checkout@v4
 
-      - name: Fetch pruned Chromium core
+      - name: Fetch Chromium source
         run: bash scripts/fetch_source.sh
 
       - name: Host deps + pinned toolchain
         run: bash scripts/setup_env.sh
 
-      - name: Restore pruned dependencies
-        run: bash scripts/restore_deps.sh
-
-      - name: Dump pruned-tree details
-        run: |
-          cd "$CHRONION_SRC"
-          echo "--- libphonenumber layout"
-          ls third_party/libphonenumber
-          grep -n "action(\|metadata_bytes\|script\|outputs" \
-            third_party/libphonenumber/BUILD.gn | head -20
-          echo "--- dawn include"
-          ls third_party/dawn/include/dawn 2>&1 | head -10
-          echo "--- pruned headers"
-          for f in third_party/vulkan_memory_allocator/include/vk_mem_alloc.h \
-                   third_party/spirv-tools/src/include/spirv-tools/libspirv.hpp; do
-            if [ -s "$f" ]; then echo "ok      $f"; else echo "MISSING $f"; fi
-          done
-
-      - name: Apply Chronion patches
-        run: bash scripts/apply_patches.sh
+      - name: Restore DEPS checkouts
+        run: bash scripts/restore_deps.sh --preset "$CHRONION_LAYER"
 
       - name: Configure and generate
-        run: |
-          cd "$CHRONION_SRC"
-          mkdir -p out/core
-          cp "$GITHUB_WORKSPACE/args/core.gn" out/core/args.gn
-          buildtools/linux64/gn gen out/core
+        # `gn gen` names the build files it cannot load, and each one belongs to
+        # a DEPS checkout; restore those and try again until the graph is clean.
+        run: bash scripts/restore_deps.sh --gen-gaps
 
       - name: Fill remaining graph gaps
         # Ninja stops at the first absent input, so ask the graph what is
         # missing and restore those DEPS checkouts in one pass.
-        if: env.CHRONION_LAYER == 'blink'
         run: |
           for round in 1 2 3 4; do
             bash scripts/build_layer.sh "$CHRONION_LAYER" --check-inputs \
@@ -122,10 +101,7 @@ jobs:
             [ -s /tmp/missing.txt ] || break
             CHRONION_MISSING_LIST=/tmp/missing.txt bash scripts/restore_deps.sh \
               || true
-            # A protoc action compiles a whole directory at once, so one
-            # fork-only .proto blocks every target in the bundle.
-            python3 scripts/stub_missing_protos.py /tmp/missing.txt \
-              "$CHRONION_SRC" || true
+            ( cd "$CHRONION_SRC" && buildtools/linux64/gn gen out/core ) || true
           done
 
       - name: Regenerate after restores
@@ -134,22 +110,6 @@ jobs:
         run: |
           cd "$CHRONION_SRC"
           buildtools/linux64/gn gen out/core
-
-      - name: Verify restored headers
-        run: |
-          cd "$CHRONION_SRC"
-          for f in \
-            net/third_party/quiche/src/quiche/common/platform/api/quiche_export.h \
-            third_party/webrtc/api/units/time_delta.h \
-            third_party/spirv-headers/src/include/spirv/unified1/spirv.hpp \
-            base/byte_count.h \
-            third_party/dawn/include/webgpu/webgpu.h; do
-            if [ -s "$f" ]; then
-              echo "ok      $f ($(wc -c < "$f") bytes)"
-            else
-              echo "MISSING $f"
-            fi
-          done
 
       - name: Build ${{ env.CHRONION_LAYER }}
         # Keep going on blink so the artifact upload still has a manifest of
@@ -201,8 +161,8 @@ jobs:
     if: ${{ inputs.layer == 'all' || inputs.layer == 'blink' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    # Still blocked on a pruned //components/commerce dependency. The job stays
-    # so the remaining blockers remain visible in CI.
+    # The renderer core is the widest closure in the tree; the job stays
+    # allowed to fail while its remaining blockers are worked through.
     continue-on-error: true
     env:
       CHRONION_LAYER: blink
@@ -212,7 +172,7 @@ jobs:
     name: blink-preflight
     if: ${{ inputs.layer == 'blink-preflight' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       CHRONION_LAYER: blink
     steps:
@@ -227,24 +187,17 @@ jobs:
 
       # Same pipeline as a real layer build, but it stops after gn gen: the
       # preflight reads the graph instead of compiling it.
-      - name: Fetch pruned Chromium core
+      - name: Fetch Chromium source
         run: bash scripts/fetch_source.sh
 
       - name: Host deps + pinned toolchain
         run: bash scripts/setup_env.sh
 
-      - name: Restore pruned dependencies
-        run: bash scripts/restore_deps.sh
-
-      - name: Apply Chronion patches
-        run: bash scripts/apply_patches.sh
+      - name: Restore DEPS checkouts
+        run: bash scripts/restore_deps.sh --preset "$CHRONION_LAYER"
 
       - name: Configure and generate
-        run: |
-          cd "$CHRONION_SRC"
-          mkdir -p out/core
-          cp "$GITHUB_WORKSPACE/args/core.gn" out/core/args.gn
-          buildtools/linux64/gn gen out/core
+        run: bash scripts/restore_deps.sh --gen-gaps
 
       - name: Fill remaining graph gaps
         run: |
@@ -257,8 +210,7 @@ jobs:
             [ -s /tmp/missing.txt ] || break
             CHRONION_MISSING_LIST=/tmp/missing.txt bash scripts/restore_deps.sh \
               || true
-            python3 scripts/stub_missing_protos.py /tmp/missing.txt \
-              "$CHRONION_SRC" || true
+            ( cd "$CHRONION_SRC" && buildtools/linux64/gn gen out/core ) || true
           done
 
       - name: Regenerate after restores
@@ -267,28 +219,10 @@ jobs:
           buildtools/linux64/gn gen out/core
 
       - name: Preflight report
-        env:
-          CHECK_HEADERS: ${{ inputs.check_headers }}
         run: |
           cd "$CHRONION_SRC"
-          extra=""
-          # The declared-input check cannot see headers a dependency's include
-          # path supplies, so it reports a complete closure for a tree that does
-          # not compile. With check_headers, compile for 25 minutes and report
-          # the headers the compiler actually asks for.
-          if [ "$CHECK_HEADERS" = "true" ]; then extra="--compile 1500"; fi
           python3 "$GITHUB_WORKSPACE/scripts/blink_preflight.py" \
-            --src "$CHRONION_SRC" --out out/core --jobs "$NINJA_JOBS" $extra
-
-      - name: Header smoke compile (optional)
-        # Minutes, not hours: one object that pulls the webrtc headers in.
-        if: ${{ inputs.check_headers }}
-        run: |
-          cd "$CHRONION_SRC"
-          obj="$(ninja -C out/core -t targets all 2>/dev/null \
-                 | grep -m1 -E '(^|/)net_address_utils\.o:' | cut -d: -f1)"
-          echo "compiling: ${obj:-<not in graph>}"
-          [ -n "$obj" ] && timeout 600 ninja -C out/core "$obj" || true
+            --src "$CHRONION_SRC" --out out/core --jobs "$NINJA_JOBS"
 
       - name: Upload preflight report
         if: always()

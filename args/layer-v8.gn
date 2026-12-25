@@ -1,0 +1,5 @@
+# v8 layer: no debug symbols in the snapshot, and no sandbox, which needs a
+# platform allocator this static core build does not provide.
+
+v8_symbol_level = 0
+v8_enable_sandbox = false
