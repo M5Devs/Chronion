@@ -36,9 +36,10 @@ Source of truth: `scripts/*.sh`, `scripts/*.py`,
   archive; its revision-skew causes do not apply to the coherent tree.
 
 ## Status (2026-12-25)
-- `base` green at c81ddaa, run 51840015347 (re-verified 2026-12-25 20:15Z):
-  ninja exit 0 in 660 s, `libbase.a` 9.2 MB / 426 members + `libbase_static.a`
-  1 member, 9,607,984 bytes of fat archives, 2,373,583 B artifact zip.
+- `base` green at c81ddaa (run 51840015347, 660 s) and again at 5ab8678
+  (run 51842429710, 668 s): `libbase.a` 9.2 MB / 426 members +
+  `libbase_static.a` 1 member, 9,607,984 bytes of fat archives, 2,373,583 B
+  artifact zip. Two clean runs, so the tree is reproducible within ~1%.
   On this tree `base` restores 7 preset checkouts (perfetto, icu, boringssl,
   googletest, ced, lss, dragonbox), then `--gen-gaps` adds angle + catapult and
   the graph check adds compiler-rt, jsoncpp, protobuf-javascript.
