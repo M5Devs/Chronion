@@ -264,6 +264,28 @@ if current != text:
 PY
 }
 
+# write_lastchange
+# `build/util/LASTCHANGE*` is produced by gclient's lastchange hook from git
+# metadata, so a source tarball has neither file, and build/timestamp.gni
+# aborts on the missing committime before the graph exists. The values only
+# feed build timestamps and version strings, so a fixed stamp for the
+# milestone is enough; CHRONION_LASTCHANGE_COMMITTIME overrides it.
+write_lastchange() {
+  if [ "$VERIFY_ONLY" = 1 ]; then
+    return 0
+  fi
+  local dir="$SRC/build/util" stamp="${CHRONION_LASTCHANGE_COMMITTIME:-1756684800}"
+  mkdir -p "$dir"
+  if [ ! -s "$dir/LASTCHANGE.committime" ]; then
+    printf '%s\n' "$stamp" > "$dir/LASTCHANGE.committime"
+    info "wrote    build/util/LASTCHANGE.committime ($stamp)"
+  fi
+  if [ ! -s "$dir/LASTCHANGE" ]; then
+    printf 'refs/heads/main@{#1430000}\n' > "$dir/LASTCHANGE"
+    info "wrote    build/util/LASTCHANGE"
+  fi
+}
+
 cleanup() {
   [ -n "$TABLE" ] && rm -f "$TABLE"
   return 0
@@ -430,6 +452,7 @@ gen_gaps() {
 
   mkdir -p "$out"
   write_gclient_args
+  write_lastchange
   # gn fails on an argument nothing in the layer's graph declares, so the args
   # come from the layer, not from a fixed file.
   bash "$REPO_ROOT/scripts/write_args.sh" "${PRESET:-base}" "$out/args.gn" >/dev/null
@@ -478,6 +501,7 @@ if [ "$GEN_GAPS" = 1 ]; then
 fi
 
 write_gclient_args
+write_lastchange
 
 log "restoring DEPS checkouts"
 SELECTION="$(deps_paths)"
