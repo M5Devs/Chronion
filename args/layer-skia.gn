@@ -1,9 +1,8 @@
-# skia layer: the CPU rasterizer and its codec/cms support only.
+# skia layer: the CPU rasterizer only.
 #
-# skia_support_gpu turns off Ganesh and Graphite, which is what drags
-# //gpu/config into the closure — and through it media, net and ffmpeg, i.e.
-# the browser. A core build has no GPU process to talk to, so the CPU path is
-# the whole library.
+# skia_support_gpu is not an argument — //skia/features.gni derives it from
+# use_blink, which is false in a skia-only graph — so the GPU half of the
+# library, and with it //gpu/config, //media, //net and //pdf, is not in the
+# graph at all. Setting it in args.gn would be an error: nothing declares it.
 
-skia_support_gpu = false
 skia_use_dawn = false

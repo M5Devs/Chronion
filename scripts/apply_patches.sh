@@ -106,7 +106,9 @@ def patch(rel, old, new, marker):
     with open(path, encoding='utf-8', errors='surrogateescape') as handle:
         text = handle.read()
 
-    if marker in text or new in text:
+    # `new in text` only proves the patch landed when the replacement is
+    # longer than what it replaced; a deletion needs its marker.
+    if marker in text or (len(new) > len(old) and new in text):
         skipped += 1
         print('    skip     %s' % rel)
         return
@@ -179,12 +181,21 @@ else:
 # file reaches //gpu/config, //media, //net and //pdf: a skia layer that needs
 # the browser's whole graphics-to-ffmpeg chain to generate. The import is only
 # read inside `if (skia_support_gpu)`, so guard it with the same condition.
+# skia_support_gpu is assigned by //skia/features.gni (it is use_blink, not a
+# declare_arg), so the guard has to come after that import — and the argument
+# cannot be set from args.gn at all.
+GUARD = ('if (skia_support_gpu) {\n'
+         '  import("//gpu/vulkan/features.gni")\n'
+         '}')
 patch('skia/BUILD.gn',
-      'import("//gpu/vulkan/features.gni")',
-      'if (skia_support_gpu) {\n'
-      '  import("//gpu/vulkan/features.gni")\n'
-      '}',
-      'skia: guard the vulkan features import')
+      'import("//build/config/features.gni")\n'
+      'import("//gpu/vulkan/features.gni")\n',
+      'import("//build/config/features.gni")\n',
+      GUARD)
+patch('skia/BUILD.gn',
+      'import("features.gni")',
+      'import("features.gni")\n' + GUARD,
+      GUARD)
 
 # --- GN: rust cxx bindings must be a public dep.
 # The generated header is part of this target's public interface, so
