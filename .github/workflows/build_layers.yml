@@ -117,16 +117,12 @@ jobs:
           buildtools/linux64/gn gen out/core
 
       - name: Build ${{ env.CHRONION_LAYER }}
-        # Keep going on blink so the artifact upload still has a manifest of
-        # whatever compiled before the blocked target.
+        # Always keep going: a missing header that no ninja input declares can
+        # only be found by compiling, and -k 0 reports every such failure in
+        # one run instead of one per iteration.
         run: |
-          extra=""
-          if [ "$CHRONION_LAYER" = "blink" ]; then
-            extra="--keep-going"
-            export CHRONION_CHECK_INPUTS=1
-          fi
           bash scripts/build_layer.sh "$CHRONION_LAYER" \
-            --jobs "$NINJA_JOBS" $extra
+            --jobs "$NINJA_JOBS" --keep-going
 
       - name: Upload ${{ env.CHRONION_LAYER }} artifacts
         if: always()

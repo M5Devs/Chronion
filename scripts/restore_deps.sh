@@ -301,7 +301,7 @@ preset_paths() {
       # boringssl and ced through public_deps, googletest because
       # testing/gtest/include/gtest/gtest_prod.h includes the real header.
       printf '%s\n' $common third_party/boringssl/src \
-        third_party/googletest/src third_party/ced/src
+        third_party/googletest/src third_party/ced/src third_party/lss
       ;;
     skia)  printf '%s\n' $common third_party/skia ;;
     v8)    printf '%s\n' $common v8 ;;
