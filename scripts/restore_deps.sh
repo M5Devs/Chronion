@@ -39,7 +39,7 @@ GEN_GAPS=0
 VERIFY_ONLY=0
 FORCE=0
 LIST=0
-GEN_ROUNDS="${CHRONION_GEN_ROUNDS:-6}"
+GEN_ROUNDS="${CHRONION_GEN_ROUNDS:-15}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -303,7 +303,16 @@ preset_paths() {
       printf '%s\n' $common third_party/boringssl/src \
         third_party/googletest/src third_party/ced/src third_party/lss
       ;;
-    skia)  printf '%s\n' $common third_party/skia ;;
+    skia)
+      # //skia reaches vulkan-headers, dawn and libjpeg_turbo through its own
+      # build file and //third_party/BUILD.gn, and the graphics headers need
+      # expat, freetype and harfbuzz.
+      printf '%s\n' $common third_party/boringssl/src \
+        third_party/googletest/src third_party/ced/src third_party/lss \
+        third_party/skia third_party/vulkan-headers/src third_party/dawn \
+        third_party/libjpeg_turbo third_party/expat/src \
+        third_party/freetype/src third_party/harfbuzz-ng/src
+      ;;
     v8)    printf '%s\n' $common v8 ;;
     blink|all)
       printf '%s\n' $common v8 third_party/skia third_party/harfbuzz-ng/src \
