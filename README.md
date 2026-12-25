@@ -37,15 +37,22 @@ toolchain, against the input above.
 
 | Layer | Target | Artifacts | Status |
 | --- | --- | --- | --- |
-| `base` | `//base` | `libbase.a` | in verification on this tree |
-| `skia` | `//skia` | `libskia.a`, `libskcms.a` | in verification on this tree |
-| `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | in verification on this tree |
-| `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | in verification on this tree |
+| `base` | `//base` | `libbase.a` | **green** — [run 51784466884](https://github.com/M5Devs/Chronion/actions/runs/51784466884): `ninja` exit 0 in 724 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total |
+| `skia` | `//skia` | `libskia.a`, `libskcms.a` | not yet run on this tree |
+| `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | not yet run on this tree |
+| `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | not yet run on this tree |
+
+`base` needs five DEPS checkouts, and they are exactly the ones its preset
+lists: perfetto (trace_event), icu (i18n), boringssl and ced (public deps) and
+googletest (a header `testing/gtest/include/gtest/gtest_prod.h` includes), plus
+`lss` for `base/rand_util_posix.cc` and ANGLE, which the tree's `.gn` imports
+before anything else. Everything else in `//base` comes from the tarball:
+abseil-cpp and zlib are submodules, partition_alloc and build/rust are in the
+src repository.
 
 Earlier numbers, from the previous (pruned, hand-assembled) input, are kept as
-a reference for what the layers cost: `base` 2,427 ninja steps in 715 s and
-`skia` 1,453 steps in 580 s at 4 jobs, `gn gen` 16,780 targets from 2,554 build
-files. Expect the same order of magnitude on the coherent tree.
+a reference: `base` 2,427 ninja steps in 715 s and `skia` 1,453 steps in 580 s
+at 4 jobs. The coherent tree lands in the same range (724 s).
 
 `blink` is the widest closure in the tree (it pulls V8, Skia, ICU and
 Perfetto), and its CI job is `continue-on-error` so a failure there does not
