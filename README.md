@@ -37,7 +37,7 @@ toolchain, against the input above.
 
 | Layer | Target | Artifacts | Status |
 | --- | --- | --- | --- |
-| `base` | `//base` | `libbase.a` | **green** — [run 51816107203](https://github.com/M5Devs/Chronion/actions/runs/51816107203): `ninja` exit 0 in 740 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total (2.3 MB uploaded artifact) |
+| `base` | `//base` | `libbase.a` | **green** — [run 51818641194](https://github.com/M5Devs/Chronion/actions/runs/51818641194): `ninja` exit 0 in 649 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total (2.3 MB uploaded artifact) |
 | `skia` | `//skia` | `libskia.a` | **green** — [run 51794037104](https://github.com/M5Devs/Chronion/actions/runs/51794037104): `ninja` exit 0 in 1013 s, `libskia.a` 13 MB (670 members), 13,188,034 bytes total |
 | `v8` | `//v8` | `libv8*.a` | **fails** — [run 51804608433](https://github.com/M5Devs/Chronion/actions/runs/51804608433): `v8/src/numbers/conversions.cc` includes `third_party/dragonbox/src/include/dragonbox/dragonbox.h`, a header-only `DEPS` checkout that no ninja edge declares; the v8 preset now restores it (`restore_deps.sh`), pending a re-run |
 | `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | not yet run on this tree |
