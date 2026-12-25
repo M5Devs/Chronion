@@ -231,7 +231,7 @@ for name in names:
     if isinstance(value, bool):
         rendered = 'true' if value else 'false'
     elif isinstance(value, Expr):
-        rendered = "'%s'" % value.text
+        rendered = '"%s"' % value.text
     elif isinstance(value, int):
         rendered = str(value)
     elif isinstance(value, str):
@@ -239,7 +239,7 @@ for name in names:
         # checkout_android'), not GN values; GN needs a boolean there and both
         # operands are false for a host build.
         rendered = 'false' if re.search(r'\b(or|and|not)\b', value) \
-            else "'%s'" % value
+            else '"%s"' % value
     else:
         continue
     lines.append('%s = %s' % (name, rendered))
