@@ -36,8 +36,12 @@ Source of truth: `scripts/*.sh`, `scripts/*.py`,
   archive; its revision-skew causes do not apply to the coherent tree.
 
 ## Status (2026-12-25)
-- `base` green on ce2279a, run 51818641194: ninja exit 0 in 649 s,
-  `libbase.a` 9.2 MB / 426 members, 9,607,984 bytes total, 2,373,583 B artifact.
+- `base` green at c81ddaa, run 51840015347 (re-verified 2026-12-25 20:15Z):
+  ninja exit 0 in 660 s, `libbase.a` 9.2 MB / 426 members + `libbase_static.a`
+  1 member, 9,607,984 bytes of fat archives, 2,373,583 B artifact zip.
+  On this tree `base` restores 7 preset checkouts (perfetto, icu, boringssl,
+  googletest, ced, lss, dragonbox), then `--gen-gaps` adds angle + catapult and
+  the graph check adds compiler-rt, jsoncpp, protobuf-javascript.
 - `skia` green on 2d854bf, run 51794037104 (1,013 s, 13,188,034 bytes).
 - `v8` failed on 9f8751b (run 51804608433) only at `dragonbox.h`; the v8 preset
   now restores it — not yet re-run.
