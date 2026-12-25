@@ -296,7 +296,13 @@ trap cleanup EXIT
 preset_paths() {
   local common="third_party/perfetto third_party/icu"
   case "$1" in
-    base)  printf '%s\n' $common third_party/boringssl/src ;;
+    base)
+      # What //base itself reaches: perfetto for trace_event, icu for i18n,
+      # boringssl and ced through public_deps, googletest because
+      # testing/gtest/include/gtest/gtest_prod.h includes the real header.
+      printf '%s\n' $common third_party/boringssl/src \
+        third_party/googletest/src third_party/ced/src
+      ;;
     skia)  printf '%s\n' $common third_party/skia ;;
     v8)    printf '%s\n' $common v8 ;;
     blink|all)
