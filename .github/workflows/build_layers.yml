@@ -83,6 +83,11 @@ jobs:
       - name: Restore DEPS checkouts
         run: bash scripts/restore_deps.sh --preset "$CHRONION_LAYER"
 
+      - name: Apply Chronion patches
+        # Rewrites the root BUILD.gn to the layer's targets, so the graph below
+        # is the layer's closure and nothing else.
+        run: bash scripts/apply_patches.sh --layer "$CHRONION_LAYER"
+
       - name: Configure and generate
         # `gn gen` names the build files it cannot load, and each one belongs to
         # a DEPS checkout; restore those and try again until the graph is clean.
@@ -195,6 +200,9 @@ jobs:
 
       - name: Restore DEPS checkouts
         run: bash scripts/restore_deps.sh --preset "$CHRONION_LAYER"
+
+      - name: Apply Chronion patches
+        run: bash scripts/apply_patches.sh --layer "$CHRONION_LAYER"
 
       - name: Configure and generate
         run: bash scripts/restore_deps.sh --gen-gaps

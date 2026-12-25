@@ -126,12 +126,19 @@ def load(path):
     variables = namespace.get('vars', {})
 
     def resolve(value):
+        # DEPS spells a variable two ways: Var('name') becomes ${name}, and a
+        # plain string may embed {name}. Both expand from `vars`.
         text = _text(value)
+        ordered = sorted(variables.items(), key=lambda item: -len(item[0]))
         for _ in range(8):
-            if '${' not in text:
+            changed = False
+            for name, raw in ordered:
+                for token in ('${%s}' % name, '{%s}' % name):
+                    if token in text:
+                        text = text.replace(token, _text(raw))
+                        changed = True
+            if not changed:
                 break
-            for name, raw in variables.items():
-                text = text.replace('${%s}' % name, _text(raw))
         return text
 
     entries = {}
@@ -281,14 +288,17 @@ preset_paths() {
 # archive_url <repo-url> <revision> -> "url<TAB>strip-components"
 archive_url() {
   local url="$1" rev="$2" slug
+  # Match the host, not the whole string: Chromium mirrors many github
+  # projects under chromium.googlesource.com/external/github.com/..., and
+  # those are served by gitiles, not by codeload.
   case "$url" in
-    *googlesource.com*)
-      printf '%s/+archive/%s.tar.gz\t0\n' "${url%.git}" "$rev"
-      ;;
-    *github.com*)
+    https://github.com/*)
       slug="${url#https://github.com/}"
       slug="${slug%.git}"
       printf 'https://codeload.github.com/%s/tar.gz/%s\t1\n' "$slug" "$rev"
+      ;;
+    *googlesource.com/*)
+      printf '%s/+archive/%s.tar.gz\t0\n' "${url%.git}" "$rev"
       ;;
     *)
       printf '%s\t0\n' "$url"
