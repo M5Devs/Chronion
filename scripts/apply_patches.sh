@@ -137,7 +137,9 @@ def patch(rel, old, new, marker):
 LAYER_ROOTS = {
     'base': ['//base'],
     'skia': ['//skia'],
-    'v8': ['//v8', '//v8:v8_snapshot'],
+    # //v8:v8_snapshot is visible only to //v8:*, so the snapshot comes in
+    # through //v8 itself rather than from the root group.
+    'v8': ['//v8'],
     'blink': [
         '//third_party/blink/renderer/core:core',
         '//third_party/blink/renderer/platform:platform',

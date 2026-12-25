@@ -39,7 +39,7 @@ toolchain, against the input above.
 | --- | --- | --- | --- |
 | `base` | `//base` | `libbase.a` | **green** — [run 51784466884](https://github.com/M5Devs/Chronion/actions/runs/51784466884): `ninja` exit 0 in 724 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total |
 | `skia` | `//skia` | `libskia.a` | **green** — [run 51794037104](https://github.com/M5Devs/Chronion/actions/runs/51794037104): `ninja` exit 0 in 1013 s, `libskia.a` 13 MB (670 members), 13,188,034 bytes total |
-| `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | not yet run on this tree |
+| `v8` | `//v8` | `libv8*.a` | not yet run on this tree |
 | `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | not yet run on this tree |
 
 `base` needs five DEPS checkouts, and they are exactly the ones its preset
