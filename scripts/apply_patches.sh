@@ -174,6 +174,18 @@ else:
         applied += 1
         print('    patched  BUILD.gn (root -> %s)' % ' '.join(roots))
 
+# --- GN: keep the GPU stack out of the skia layer.
+# skia/BUILD.gn imports //gpu/vulkan/features.gni unconditionally, and that
+# file reaches //gpu/config, //media, //net and //pdf: a skia layer that needs
+# the browser's whole graphics-to-ffmpeg chain to generate. The import is only
+# read inside `if (skia_support_gpu)`, so guard it with the same condition.
+patch('skia/BUILD.gn',
+      'import("//gpu/vulkan/features.gni")',
+      'if (skia_support_gpu) {\n'
+      '  import("//gpu/vulkan/features.gni")\n'
+      '}',
+      'skia: guard the vulkan features import')
+
 # --- GN: rust cxx bindings must be a public dep.
 # The generated header is part of this target's public interface, so
 # dependents need the gen action in their own closure.
