@@ -38,7 +38,7 @@ toolchain, against the input above.
 | Layer | Target | Artifacts | Status |
 | --- | --- | --- | --- |
 | `base` | `//base` | `libbase.a` | **green** — [run 51784466884](https://github.com/M5Devs/Chronion/actions/runs/51784466884): `ninja` exit 0 in 724 s, `libbase.a` 9.2 MB (426 members, repacked from thin) + `libbase_static.a`, 9,607,984 bytes total |
-| `skia` | `//skia` | `libskia.a`, `libskcms.a` | not yet run on this tree |
+| `skia` | `//skia` | `libskia.a` | **green** — [run 51794037104](https://github.com/M5Devs/Chronion/actions/runs/51794037104): `ninja` exit 0 in 1013 s, `libskia.a` 13 MB (670 members), 13,188,034 bytes total |
 | `v8` | `//v8`, `//v8:v8_snapshot` | `libv8*.a` | not yet run on this tree |
 | `blink` | `//third_party/blink/renderer/core:core` + `//third_party/blink/renderer/platform:platform` | `libblink_core.a`, `libblink_platform.a` | not yet run on this tree |
 
@@ -46,7 +46,15 @@ toolchain, against the input above.
 lists: perfetto (trace_event), icu (i18n), boringssl and ced (public deps) and
 googletest (a header `testing/gtest/include/gtest/gtest_prod.h` includes), plus
 `lss` for `base/rand_util_posix.cc` and ANGLE, which the tree's `.gn` imports
-before anything else. Everything else in `//base` comes from the tarball:
+before anything else.
+
+`skia` needs one patch to stay a skia layer: `skia/BUILD.gn` imports
+`//gpu/vulkan/features.gni` unconditionally, and that import reaches
+`//gpu/config`, `//media`, `//net` and `//pdf` — the browser's whole
+graphics-to-ffmpeg chain — for a value that is only read inside
+`if (skia_support_gpu)`. `skia_support_gpu` is not an argument (the file
+derives it from `use_blink`, false here), so the import is moved under the
+same condition. With that, the layer is the CPU rasterizer and its codecs. Everything else in `//base` comes from the tarball:
 abseil-cpp and zlib are submodules, partition_alloc and build/rust are in the
 src repository.
 
