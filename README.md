@@ -53,12 +53,14 @@ mask a green `base`.
 
 ### Reading a layer's graph
 
-`gn gen` writes only the closure of the root `BUILD.gn`, so
-`scripts/apply_patches.sh` points `group("gn_all")` at the layer's real targets
-(`//base`, `//skia`, `//v8`, or the Blink core and platform). That keeps each
-build directory small, and it keeps V8's metagen — which regenerates the same
-graph in a temporary directory and compares — looking at one consistent
-closure.
+`gn gen` writes only the closure of the targets the root `BUILD.gn`
+declares, so `scripts/apply_patches.sh` replaces that file with the layer's own
+targets (`//base`, `//skia`, `//v8`, or the Blink core and platform). Upstream's
+root declares the browser's builder groups, which drag content, media, dawn,
+swiftshader, webrtc and ffmpeg into the graph — a full checkout to generate a
+single library. The replacement keeps each build directory small, and it keeps
+V8's metagen — which regenerates the same graph in a temporary directory and
+compares — looking at one consistent closure.
 
 To see what a layer still lacks before compiling it:
 
@@ -193,13 +195,13 @@ The source tree, build dir and artifacts (`src/`, `out/`, `dist/`,
 
 ## What the patches fix
 
-* **Root graph consistency.** `group("gn_all")` depends on the layer's real
-  targets — `//base`, `//skia`, `//v8` or
+* **Root graph consistency.** The root `BUILD.gn` is rewritten to declare the
+  layer's real targets — `//base`, `//skia`, `//v8` or
   `//third_party/blink/renderer/core:core` and `…/platform:platform`. V8's
   metagen runs `gn desc` against a temporary build dir; a layer-scoped root
   keeps that view identical to `gn gen out/core`, so the generated
   instance-type table matches what Torque emits. It also keeps the browser
-  shell (`//content/shell`), which is browser-process code, out of a core
+  shell (`//content/shell`) and every browser-side subtree out of a core
   build.
 * **gn version.** Debian's gn is too old; newer gn (2676+) adds stricter
   generated-header checks this tree does not satisfy. v2614 is the tree's pin.
