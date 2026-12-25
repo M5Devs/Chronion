@@ -1,3 +1,9 @@
-# skia layer: no WebGPU backend, which keeps Dawn out of the skia closure.
+# skia layer: the CPU rasterizer and its codec/cms support only.
+#
+# skia_support_gpu turns off Ganesh and Graphite, which is what drags
+# //gpu/config into the closure — and through it media, net and ffmpeg, i.e.
+# the browser. A core build has no GPU process to talk to, so the CPU path is
+# the whole library.
 
+skia_support_gpu = false
 skia_use_dawn = false
