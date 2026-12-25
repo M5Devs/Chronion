@@ -294,29 +294,35 @@ trap cleanup EXIT
 
 # preset_paths <layer> -> src-relative DEPS paths, one per line
 preset_paths() {
+  # Perfetto and icu are in every layer: base owns trace_event and i18n.
   local common="third_party/perfetto third_party/icu"
+  # Headers that no ninja input declares, so the graph check cannot see them
+  # and only a compile finds them: testing/ includes gtest_prod.h, boringssl
+  # and ced are public deps of //base, lss is included by base/rand_util_posix.
+  local headers="third_party/boringssl/src third_party/googletest/src \
+third_party/ced/src third_party/lss"
   case "$1" in
     base)
-      # What //base itself reaches: perfetto for trace_event, icu for i18n,
-      # boringssl and ced through public_deps, googletest because
-      # testing/gtest/include/gtest/gtest_prod.h includes the real header.
-      printf '%s\n' $common third_party/boringssl/src \
-        third_party/googletest/src third_party/ced/src third_party/lss
+      printf '%s\n' $common $headers
       ;;
     skia)
       # //skia reaches vulkan-headers, dawn and libjpeg_turbo through its own
-      # build file and //third_party/BUILD.gn, and the graphics headers need
-      # expat, freetype and harfbuzz.
-      printf '%s\n' $common third_party/boringssl/src \
-        third_party/googletest/src third_party/ced/src third_party/lss \
-        third_party/skia third_party/vulkan-headers/src third_party/dawn \
-        third_party/libjpeg_turbo third_party/expat/src \
-        third_party/freetype/src third_party/harfbuzz-ng/src
+      # build file and //third_party/BUILD.gn.
+      printf '%s\n' $common $headers third_party/skia \
+        third_party/vulkan-headers/src third_party/dawn \
+        third_party/libjpeg_turbo
       ;;
-    v8)    printf '%s\n' $common v8 ;;
+    v8)
+      # fp16 is included by v8's ieee754.h, and catapult carries the typ
+      # runner that //testing/BUILD.gn imports.
+      printf '%s\n' $common $headers v8 third_party/fp16/src \
+        third_party/catapult
+      ;;
     blink|all)
-      printf '%s\n' $common v8 third_party/skia third_party/harfbuzz-ng/src \
-        third_party/expat/src third_party/freetype/src third_party/libjpeg_turbo
+      printf '%s\n' $common $headers v8 third_party/skia \
+        third_party/harfbuzz-ng/src third_party/expat/src \
+        third_party/freetype/src third_party/libjpeg_turbo \
+        third_party/fp16/src
       ;;
     *) die "unknown preset: $1 (base | skia | v8 | blink | all)" ;;
   esac
